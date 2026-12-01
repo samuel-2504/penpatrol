@@ -1,6 +1,13 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../models/alert.dart';
+import '../providers/alerts_provider.dart';
+import '../providers/dashboard_provider.dart';
+import '../providers/history_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../screens/alerts_screen.dart';
 import '../screens/dashboard_screen.dart';
 import '../screens/swine_bath_screen.dart';
 import '../screens/history_screen.dart';
@@ -16,12 +23,210 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _index = 0;
+  StreamSubscription<TunnelMotionEvent>? _tunnelMotionSub;
+  StreamSubscription<SprayScheduleEvent>? _sprayScheduleSub;
+  StreamSubscription<FootBathEvent>? _footBathSub;
+  StreamSubscription<ThermalAlertEvent>? _thermalAlertSub;
+  StreamSubscription<HardwareStatusEvent>? _hardwareStatusSub;
 
   static const _screens = [
     DashboardScreen(),
     SwineBathScreen(),
     HistoryScreen(),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    final dashboardProvider = context.read<DashboardProvider>();
+    _tunnelMotionSub =
+        dashboardProvider.tunnelMotionEvents.listen(_handleTunnelMotionEvent);
+    _sprayScheduleSub =
+        dashboardProvider.sprayScheduleEvents.listen(_handleSprayScheduleEvent);
+    _footBathSub =
+        dashboardProvider.footBathEvents.listen(_handleFootBathEvent);
+    _thermalAlertSub =
+        dashboardProvider.thermalAlertEvents.listen(_handleThermalAlertEvent);
+    _hardwareStatusSub = dashboardProvider.hardwareStatusEvents
+        .listen(_handleHardwareStatusEvent);
+  }
+
+  Future<void> _handleTunnelMotionEvent(TunnelMotionEvent event) {
+    return _recordSystemNotification(
+      title: 'Disinfection Tunnel Activated',
+      shortMessage: 'Motion detected while disinfection tunnel is active.',
+      description:
+          'Motion detected on tunnel while disinfection tunnel is active (${event.mode} mode, ${event.durationSeconds}s).',
+      historyCategory: 'Tunnel',
+      severity: AlertSeverity.warning,
+      icon: Icons.notifications_active_rounded,
+      accentColor: AppColors.amber,
+      timestamp: event.timestamp,
+    );
+  }
+
+  Future<void> _handleSprayScheduleEvent(SprayScheduleEvent event) {
+    final scheduleName = event.scheduleTitle;
+    final durationText = event.durationMinutes != null
+        ? ' (${event.durationMinutes!.round()} min)'
+        : '';
+    final description = scheduleName != null && scheduleName.isNotEmpty
+        ? 'Scheduled spray "$scheduleName" is currently ongoing and active$durationText.'
+        : 'Spray schedule is currently ongoing and active$durationText.';
+
+    return _recordSystemNotification(
+      title: 'Spray Schedule Active',
+      shortMessage: scheduleName != null && scheduleName.isNotEmpty
+          ? '"$scheduleName" spray schedule is ongoing.'
+          : 'Spray schedule is ongoing and active.',
+      description: description,
+      historyCategory: 'Swine Bath',
+      severity: AlertSeverity.info,
+      icon: Icons.water_drop_rounded,
+      accentColor: AppColors.teal,
+      timestamp: event.timestamp,
+    );
+  }
+
+  Future<void> _handleFootBathEvent(FootBathEvent event) {
+    final description = event.isTest
+        ? 'Foot bath is active (diagnostic test).'
+        : 'Foot bath is currently active.';
+
+    return _recordSystemNotification(
+      title: 'Foot Bath Activated',
+      shortMessage: event.isTest
+          ? 'Foot bath diagnostic test is active.'
+          : 'Foot bath is currently active.',
+      description: description,
+      historyCategory: 'Foot Bath',
+      severity: AlertSeverity.info,
+      icon: Icons.water_drop_rounded,
+      accentColor: Colors.lightBlue,
+      timestamp: event.timestamp,
+    );
+  }
+
+  Future<void> _handleThermalAlertEvent(ThermalAlertEvent event) {
+    final tempText = event.avgTemp.toStringAsFixed(1);
+    return _recordSystemNotification(
+      title: 'High Thermal Alert',
+      shortMessage: 'Thermal average reached $tempText°C.',
+      description:
+          'Thermal average temperature reached $tempText°C (threshold: 40.0°C).',
+      historyCategory: 'Thermal',
+      severity: AlertSeverity.critical,
+      icon: Icons.thermostat_rounded,
+      accentColor: AppColors.red,
+      timestamp: event.timestamp,
+    );
+  }
+
+  Future<void> _handleHardwareStatusEvent(HardwareStatusEvent event) {
+    return _recordSystemNotification(
+      title: event.title,
+      shortMessage: event.message,
+      description: event.message,
+      historyCategory: 'System',
+      severity: event.isOnline ? AlertSeverity.info : AlertSeverity.warning,
+      icon: event.isOnline ? Icons.memory_rounded : Icons.warning_amber_rounded,
+      accentColor: event.isOnline ? AppColors.teal : AppColors.orange,
+      timestamp: event.timestamp,
+    );
+  }
+
+  Future<void> _recordSystemNotification({
+    required String title,
+    required String shortMessage,
+    required String description,
+    required String historyCategory,
+    required AlertSeverity severity,
+    required IconData icon,
+    required Color accentColor,
+    required DateTime timestamp,
+  }) async {
+    if (!mounted) return;
+
+    final alertsProvider = context.read<AlertsProvider>();
+    final historyProvider = context.read<HistoryProvider>();
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppColors.titleBarBlue,
+          duration: const Duration(seconds: 3),
+          content: Row(
+            children: [
+              Icon(icon, color: accentColor),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                    Text(
+                      shortMessage,
+                      style:
+                          const TextStyle(fontSize: 12, color: Colors.white70),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          action: SnackBarAction(
+            label: 'VIEW',
+            textColor: accentColor,
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const AlertsScreen()),
+              );
+            },
+          ),
+        ),
+      );
+
+    try {
+      await Future.wait([
+        alertsProvider.addAlert(
+          Alert(
+            id: '',
+            title: title,
+            subtitle: description,
+            timestamp: timestamp,
+            severity: severity,
+            read: false,
+          ),
+        ),
+        historyProvider.addLog(
+          category: historyCategory,
+          title: title,
+          description: description,
+        ),
+      ]);
+    } catch (e) {
+      debugPrint('Failed to record system notification/history: $e');
+    }
+  }
+
+  @override
+  void dispose() {
+    _tunnelMotionSub?.cancel();
+    _sprayScheduleSub?.cancel();
+    _footBathSub?.cancel();
+    _thermalAlertSub?.cancel();
+    _hardwareStatusSub?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

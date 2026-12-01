@@ -3,6 +3,64 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 
+class TunnelMotionEvent {
+  final String mode;
+  final int durationSeconds;
+  final DateTime timestamp;
+
+  const TunnelMotionEvent({
+    required this.mode,
+    required this.durationSeconds,
+    required this.timestamp,
+  });
+}
+
+class SprayScheduleEvent {
+  final String? scheduleTitle;
+  final double? durationMinutes;
+  final DateTime timestamp;
+
+  const SprayScheduleEvent({
+    this.scheduleTitle,
+    this.durationMinutes,
+    required this.timestamp,
+  });
+}
+
+class FootBathEvent {
+  final bool isTest;
+  final DateTime timestamp;
+
+  const FootBathEvent({
+    required this.isTest,
+    required this.timestamp,
+  });
+}
+
+class ThermalAlertEvent {
+  final double avgTemp;
+  final DateTime timestamp;
+
+  const ThermalAlertEvent({
+    required this.avgTemp,
+    required this.timestamp,
+  });
+}
+
+class HardwareStatusEvent {
+  final String title;
+  final String message;
+  final bool isOnline;
+  final DateTime timestamp;
+
+  const HardwareStatusEvent({
+    required this.title,
+    required this.message,
+    required this.isOnline,
+    required this.timestamp,
+  });
+}
+
 class DashboardProvider extends ChangeNotifier {
   final DatabaseReference _dbRef = FirebaseDatabase.instanceFor(
     app: Firebase.app(),
@@ -12,9 +70,35 @@ class DashboardProvider extends ChangeNotifier {
 
   StreamSubscription<DatabaseEvent>? _thermalSub;
   StreamSubscription<DatabaseEvent>? _tunnelSub;
+  StreamSubscription<DatabaseEvent>? _rootTunnelSub;
+  StreamSubscription<DatabaseEvent>? _sprayScheduleSub;
   StreamSubscription<DatabaseEvent>? _footBathSub;
   StreamSubscription<DatabaseEvent>? _swineBathSub;
   StreamSubscription<DatabaseEvent>? _hardwareSub;
+
+  final StreamController<TunnelMotionEvent> _tunnelMotionController =
+      StreamController<TunnelMotionEvent>.broadcast();
+  Stream<TunnelMotionEvent> get tunnelMotionEvents =>
+      _tunnelMotionController.stream;
+
+  final StreamController<SprayScheduleEvent> _sprayScheduleController =
+      StreamController<SprayScheduleEvent>.broadcast();
+  Stream<SprayScheduleEvent> get sprayScheduleEvents =>
+      _sprayScheduleController.stream;
+
+  final StreamController<FootBathEvent> _footBathController =
+      StreamController<FootBathEvent>.broadcast();
+  Stream<FootBathEvent> get footBathEvents => _footBathController.stream;
+
+  final StreamController<ThermalAlertEvent> _thermalAlertController =
+      StreamController<ThermalAlertEvent>.broadcast();
+  Stream<ThermalAlertEvent> get thermalAlertEvents =>
+      _thermalAlertController.stream;
+
+  final StreamController<HardwareStatusEvent> _hardwareStatusController =
+      StreamController<HardwareStatusEvent>.broadcast();
+  Stream<HardwareStatusEvent> get hardwareStatusEvents =>
+      _hardwareStatusController.stream;
 
   Timer? _footBathTimer;
   int footBathRemainingSeconds = 0;
@@ -25,6 +109,7 @@ class DashboardProvider extends ChangeNotifier {
   bool ultrasonic2Conn = false;
   bool ultrasonic3Conn = false;
   bool ultrasonic4Conn = false;
+  bool ultrasonic5Conn = false;
   bool tofConn = false;
   bool mlx90640Conn = false;
 
@@ -52,7 +137,6 @@ class DashboardProvider extends ChangeNotifier {
   bool get valve2TunnelConn => servo6Conn;
   bool get valve3FBathConn => servo7Conn;
   bool get valve4PenConn => servo8Conn;
-  bool get ultrasonic5Conn => tofConn;
   bool get pir1Conn => ultrasonic1Conn;
   bool get pir2Conn => ultrasonic2Conn;
   bool get pir3Conn => ultrasonic3Conn;
@@ -63,6 +147,23 @@ class DashboardProvider extends ChangeNotifier {
   bool footBathOn = false;
   bool swineBathOn = false;
   bool tunnelOn = false;
+  bool _controlsTunnelOn = false;
+  bool _rootTunnelSprayActive = false;
+  bool _tunnelMotionDetected = false;
+  bool _wasTunnelMotionActive = false;
+  String _tunnelMode = 'AUTO';
+  int _tunnelSprayDuration = 10;
+  bool _rootSprayScheduleActive = false;
+  bool _controlsSprayScheduleActive = false;
+  bool _wasSprayScheduleActive = false;
+  bool _wasFootBathActive = false;
+  bool _wasThermalHigh = false;
+  bool _hasInitialHardwareSnapshot = false;
+  bool? _prevEspOnline;
+  Map<String, bool> _prevHardwareStates = {};
+  bool espOnline = false;
+  String? _activeScheduleTitle;
+  double? _activeScheduleDuration;
 
   double temperature = 0.0;
   double humidity = 0.0;
@@ -76,8 +177,15 @@ class DashboardProvider extends ChangeNotifier {
   void _listenToFirebase() {
     // 1. Listen to hardware connection states from Arduino
     _hardwareSub = _dbRef.child('hardware_status').onValue.listen((event) {
+      bool? currentEspOnline;
       if (event.snapshot.value is Map) {
         final data = Map<String, dynamic>.from(event.snapshot.value as Map);
+        if (data['esp_online'] is bool) {
+          currentEspOnline = data['esp_online'] as bool;
+          espOnline = currentEspOnline;
+        } else {
+          espOnline = false;
+        }
 
         // Sensors
         ultrasonic1Conn =
@@ -88,11 +196,11 @@ class DashboardProvider extends ChangeNotifier {
             ((data['ultrasonic_3'] ?? data['pir_3']) as bool?) ?? false;
         ultrasonic4Conn =
             ((data['ultrasonic_4'] ?? data['pir_4']) as bool?) ?? false;
+        ultrasonic5Conn =
+            ((data['ultrasonic_5'] ?? data['pir_5']) as bool?) ?? false;
         tofConn = ((data['tof'] ??
                 data['vl53l1x'] ??
-                data['tof_vl53l1x'] ??
-                data['ultrasonic_5'] ??
-                data['pir_5']) as bool?) ??
+                data['tof_vl53l1x']) as bool?) ??
             false;
         mlx90640Conn = (data['mlx90640'] as bool?) ?? false;
 
@@ -133,13 +241,13 @@ class DashboardProvider extends ChangeNotifier {
                 data['relay_2'] ??
                 data['relay2']) as bool?) ??
             false;
-
-        notifyListeners();
       } else {
+        espOnline = false;
         ultrasonic1Conn = false;
         ultrasonic2Conn = false;
         ultrasonic3Conn = false;
         ultrasonic4Conn = false;
+        ultrasonic5Conn = false;
         tofConn = false;
         mlx90640Conn = false;
         servo1Conn = false;
@@ -152,8 +260,9 @@ class DashboardProvider extends ChangeNotifier {
         servo8Conn = false;
         pump1Conn = false;
         pump2Conn = false;
-        notifyListeners();
       }
+      _checkHardwareStatusChanges(currentEspOnline: currentEspOnline);
+      notifyListeners();
     });
 
     // 2. Listen to thermal_sensor node
@@ -168,45 +277,66 @@ class DashboardProvider extends ChangeNotifier {
         if (rawGrid != null && rawGrid.isNotEmpty) {
           thermalGrid = rawGrid.map((e) => (e as num).toDouble()).toList();
         }
-        notifyListeners();
       } else {
         temperature = 0;
         humidity = 0;
         hasThermalData = false;
         thermalGrid = [];
-        notifyListeners();
       }
+      _checkThermalHighAlert();
+      notifyListeners();
     });
 
-    // 3. Listen to disinfection_tunnel status
+    // 3. Listen to disinfection_tunnel status (controls & root node)
     _tunnelSub =
         _dbRef.child('controls/disinfection_tunnel').onValue.listen((event) {
       if (event.snapshot.value is Map) {
         final data = Map<String, dynamic>.from(event.snapshot.value as Map);
-        tunnelOn = (data['spray_active'] as bool?) ?? false;
-        notifyListeners();
+        _controlsTunnelOn = (data['spray_active'] as bool?) ?? false;
       } else {
-        tunnelOn = false;
-        notifyListeners();
+        _controlsTunnelOn = false;
       }
+      tunnelOn = _controlsTunnelOn || _rootTunnelSprayActive;
+      _checkTunnelMotionAlert();
+      notifyListeners();
+    });
+
+    _rootTunnelSub =
+        _dbRef.child('disinfection_tunnel').onValue.listen((event) {
+      if (event.snapshot.value is Map) {
+        final data = Map<String, dynamic>.from(event.snapshot.value as Map);
+        _rootTunnelSprayActive = (data['spray_active'] as bool?) ?? false;
+        _tunnelMotionDetected = (data['motion_detected'] as bool?) ?? false;
+        _tunnelMode = data['mode']?.toString() ?? 'AUTO';
+        _tunnelSprayDuration =
+            (data['spray_duration_seconds'] as num?)?.toInt() ?? 10;
+      } else {
+        _rootTunnelSprayActive = false;
+        _tunnelMotionDetected = false;
+      }
+      tunnelOn = _controlsTunnelOn || _rootTunnelSprayActive;
+      _checkTunnelMotionAlert();
+      notifyListeners();
     });
 
     // 4. Listen to foot_bath status
     _footBathSub = _dbRef.child('controls/foot_bath').onValue.listen((event) {
+      bool isTest = false;
       if (event.snapshot.value is Map) {
         final data = Map<String, dynamic>.from(event.snapshot.value as Map);
         final bool active = (data['active'] as bool?) ?? false;
+        isTest = (data['test_active'] as bool?) ?? false;
         if (!active && footBathOn && _footBathTimer != null) {
           _footBathTimer?.cancel();
           _footBathTimer = null;
           footBathRemainingSeconds = 0;
         }
         footBathOn = active;
-        notifyListeners();
       } else {
         footBathOn = false;
-        notifyListeners();
       }
+      _checkFootBathAlert(isTest: isTest);
+      notifyListeners();
     });
 
     // 5. Listen to swine_bath status
@@ -215,11 +345,49 @@ class DashboardProvider extends ChangeNotifier {
         final data = Map<String, dynamic>.from(event.snapshot.value as Map);
         swineBathOn =
             (data['pump1_pen'] as bool?) ?? false; // True if pump is on
-        notifyListeners();
+        final isTest = (data['test_active'] as bool?) ?? false;
+        final hasActiveSchedule = data['active_schedule_id'] != null;
+        final explicitActive = (data['active'] as bool?) ??
+            (data['ongoing'] as bool?) ??
+            false;
+        _controlsSprayScheduleActive =
+            (!isTest && ((swineBathOn && hasActiveSchedule) || explicitActive));
+        if (_controlsSprayScheduleActive) {
+          _activeScheduleTitle = data['title']?.toString();
+          _activeScheduleDuration =
+              (data['duration_minutes'] as num?)?.toDouble();
+        }
       } else {
         swineBathOn = false;
-        notifyListeners();
+        _controlsSprayScheduleActive = false;
       }
+      _checkSprayScheduleAlert();
+      notifyListeners();
+    });
+
+    // 6. Listen to root spray_schedule status
+    _sprayScheduleSub = _dbRef.child('spray_schedule').onValue.listen((event) {
+      if (event.snapshot.value is Map) {
+        final data = Map<String, dynamic>.from(event.snapshot.value as Map);
+        final status = data['status']?.toString().toUpperCase() ?? '';
+        _rootSprayScheduleActive = (data['active'] as bool?) ??
+            (data['ongoing'] as bool?) ??
+            (data['spray_active'] as bool?) ??
+            (data['is_active'] as bool?) ??
+            (data['running'] as bool?) ??
+            (status == 'ACTIVE' || status == 'ONGOING' || status == 'RUNNING');
+        if (_rootSprayScheduleActive) {
+          _activeScheduleTitle =
+              data['title']?.toString() ?? _activeScheduleTitle;
+          _activeScheduleDuration =
+              (data['duration_minutes'] as num?)?.toDouble() ??
+                  _activeScheduleDuration;
+        }
+      } else {
+        _rootSprayScheduleActive = false;
+      }
+      _checkSprayScheduleAlert();
+      notifyListeners();
     });
   }
 
@@ -245,6 +413,7 @@ class DashboardProvider extends ChangeNotifier {
         ultrasonic2Conn &&
         ultrasonic3Conn &&
         ultrasonic4Conn &&
+        ultrasonic5Conn &&
         tofConn &&
         mlx90640Conn;
     return allConnected ? 'READY' : 'OFFLINE';
@@ -272,6 +441,7 @@ class DashboardProvider extends ChangeNotifier {
         ultrasonic2Conn,
         ultrasonic3Conn,
         ultrasonic4Conn,
+        ultrasonic5Conn,
         tofConn,
       ].where((c) => c).length;
 
@@ -377,14 +547,192 @@ class DashboardProvider extends ChangeNotifier {
     }
   }
 
+  void _checkTunnelMotionAlert() {
+    final isMotionAndActive = _tunnelMotionDetected && tunnelOn;
+    if (isMotionAndActive && !_wasTunnelMotionActive) {
+      _wasTunnelMotionActive = true;
+      _tunnelMotionController.add(
+        TunnelMotionEvent(
+          mode: _tunnelMode,
+          durationSeconds: _tunnelSprayDuration,
+          timestamp: DateTime.now(),
+        ),
+      );
+    } else if (!isMotionAndActive) {
+      _wasTunnelMotionActive = false;
+    }
+  }
+
+  void _checkSprayScheduleAlert() {
+    final isScheduleActive =
+        _rootSprayScheduleActive || _controlsSprayScheduleActive;
+    if (isScheduleActive && !_wasSprayScheduleActive) {
+      _wasSprayScheduleActive = true;
+      _sprayScheduleController.add(
+        SprayScheduleEvent(
+          scheduleTitle: _activeScheduleTitle,
+          durationMinutes: _activeScheduleDuration,
+          timestamp: DateTime.now(),
+        ),
+      );
+    } else if (!isScheduleActive) {
+      _wasSprayScheduleActive = false;
+      _activeScheduleTitle = null;
+      _activeScheduleDuration = null;
+    }
+  }
+
+  void _checkFootBathAlert({required bool isTest}) {
+    if (footBathOn && !_wasFootBathActive) {
+      _wasFootBathActive = true;
+      _footBathController.add(
+        FootBathEvent(
+          isTest: isTest,
+          timestamp: DateTime.now(),
+        ),
+      );
+    } else if (!footBathOn) {
+      _wasFootBathActive = false;
+    }
+  }
+
+  void _checkThermalHighAlert() {
+    final isHighTemp = hasThermalData && temperature >= 40.0;
+    if (isHighTemp && !_wasThermalHigh) {
+      _wasThermalHigh = true;
+      _thermalAlertController.add(
+        ThermalAlertEvent(
+          avgTemp: temperature,
+          timestamp: DateTime.now(),
+        ),
+      );
+    } else if (!isHighTemp) {
+      _wasThermalHigh = false;
+    }
+  }
+
+  Map<String, bool> _currentHardwareStates() => {
+        'Thermal Camera (MLX90640)': mlx90640Conn,
+        'Ultrasonic Sensor 1': ultrasonic1Conn,
+        'Ultrasonic Sensor 2': ultrasonic2Conn,
+        'Ultrasonic Sensor 3': ultrasonic3Conn,
+        'Ultrasonic Sensor 4': ultrasonic4Conn,
+        'Ultrasonic Sensor 5 (Foot Bath)': ultrasonic5Conn,
+        'ToF Sensor VL53L1X': tofConn,
+        'Servo 1': servo1Conn,
+        'Servo 2': servo2Conn,
+        'Servo 3': servo3Conn,
+        'Servo 4': servo4Conn,
+        'Servo 5': servo5Conn,
+        'Servo 6': servo6Conn,
+        'Servo 7': servo7Conn,
+        'Servo 8': servo8Conn,
+        'Pump 1': pump1Conn,
+        'Pump 2': pump2Conn,
+      };
+
+  void _checkHardwareStatusChanges({required bool? currentEspOnline}) {
+    final currentStates = _currentHardwareStates();
+    final now = DateTime.now();
+
+    if (!_hasInitialHardwareSnapshot) {
+      _hasInitialHardwareSnapshot = true;
+      _prevEspOnline = currentEspOnline;
+      _prevHardwareStates = currentStates;
+
+      if (currentEspOnline == false) {
+        _hardwareStatusController.add(
+          HardwareStatusEvent(
+            title: 'ESP32 Controller Offline',
+            message: 'ESP32 controller is currently offline.',
+            isOnline: false,
+            timestamp: now,
+          ),
+        );
+      }
+      return;
+    }
+
+    if (currentEspOnline != null && currentEspOnline != _prevEspOnline) {
+      _prevEspOnline = currentEspOnline;
+      _hardwareStatusController.add(
+        HardwareStatusEvent(
+          title: currentEspOnline
+              ? 'ESP32 Controller Online'
+              : 'ESP32 Controller Offline',
+          message: currentEspOnline
+              ? 'ESP32 controller is back online.'
+              : 'ESP32 controller went offline.',
+          isOnline: currentEspOnline,
+          timestamp: now,
+        ),
+      );
+    }
+
+    final cameOnline = <String>[];
+    final wentOffline = <String>[];
+    currentStates.forEach((name, isOn) {
+      final prev = _prevHardwareStates[name] ?? false;
+      if (isOn && !prev) {
+        cameOnline.add(name);
+      } else if (!isOn && prev) {
+        wentOffline.add(name);
+      }
+    });
+
+    final onlineCount =
+        onlineSensorsCount + onlineServosCount + onlinePumpsCount;
+
+    if (wentOffline.isNotEmpty) {
+      final title = wentOffline.length == 1
+          ? 'Hardware Offline: ${wentOffline.first}'
+          : '${wentOffline.length} Hardware Components Offline';
+      final preview = wentOffline.take(3).join(', ');
+      final suffix = wentOffline.length > 3 ? '...' : '';
+      _hardwareStatusController.add(
+        HardwareStatusEvent(
+          title: title,
+          message: '$preview$suffix went offline ($onlineCount of 17 online).',
+          isOnline: false,
+          timestamp: now,
+        ),
+      );
+    }
+
+    if (cameOnline.isNotEmpty) {
+      final title = cameOnline.length == 1
+          ? 'Hardware Online: ${cameOnline.first}'
+          : '${cameOnline.length} Hardware Components Online';
+      final preview = cameOnline.take(3).join(', ');
+      final suffix = cameOnline.length > 3 ? '...' : '';
+      _hardwareStatusController.add(
+        HardwareStatusEvent(
+          title: title,
+          message: '$preview$suffix came online ($onlineCount of 17 online).',
+          isOnline: true,
+          timestamp: now,
+        ),
+      );
+    }
+
+    _prevHardwareStates = currentStates;
+  }
+
   @override
   void dispose() {
     _footBathTimer?.cancel();
     _hardwareSub?.cancel();
     _thermalSub?.cancel();
     _tunnelSub?.cancel();
+    _rootTunnelSub?.cancel();
+    _sprayScheduleSub?.cancel();
     _footBathSub?.cancel();
     _swineBathSub?.cancel();
+    _tunnelMotionController.close();
+    _sprayScheduleController.close();
+    _footBathController.close();
+    _thermalAlertController.close();
+    _hardwareStatusController.close();
     super.dispose();
   }
 }

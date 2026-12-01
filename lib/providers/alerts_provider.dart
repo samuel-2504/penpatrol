@@ -184,9 +184,11 @@ class AlertsProvider extends ChangeNotifier {
         // Save to Firebase
         await newRef.set(alertData);
 
-        // Add to local state (at the top of the list)
-        _alerts.insert(0, Alert.fromJson(alertData));
-        notifyListeners();
+        // Add to local state if not already synced by onValue
+        if (!_alerts.any((a) => a.id == newId)) {
+          _alerts.insert(0, Alert.fromJson(alertData));
+          notifyListeners();
+        }
       }
     } catch (e) {
       debugPrint('Error adding alert: $e');

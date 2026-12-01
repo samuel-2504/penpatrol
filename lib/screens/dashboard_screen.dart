@@ -299,7 +299,7 @@ class HardwareSection extends StatefulWidget {
 }
 
 class _HardwareSectionState extends State<HardwareSection> {
-  int _tabIndex = 0; // 0: Sensors (6), 1: Servos (8), 2: Pumps (2)
+  int _tabIndex = 0; // 0: Sensors (7), 1: Servos (8), 2: Pumps (2)
 
   @override
   Widget build(BuildContext context) {
@@ -316,39 +316,48 @@ class _HardwareSectionState extends State<HardwareSection> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: AppColors.teal.withValues(alpha: 0.1),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.settings_input_component_rounded,
-                      color: AppColors.teal,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Hardware & Actuators',
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w700),
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.teal.withValues(alpha: 0.1),
+                        shape: BoxShape.circle,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '$totalOnline of 16 online',
-                        style: TextStyle(color: muted, fontSize: 13),
+                      child: const Icon(
+                        Icons.settings_input_component_rounded,
+                        color: AppColors.teal,
                       ),
-                    ],
-                  ),
-                ],
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Hardware & Actuators',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '$totalOnline of 17 online',
+                            style: TextStyle(color: muted, fontSize: 13),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
               Row(
                 children: [
                   Container(
@@ -394,7 +403,7 @@ class _HardwareSectionState extends State<HardwareSection> {
             ),
             child: Row(
               children: [
-                _buildTab(0, 'Sensors (${dash.onlineSensorsCount}/6)'),
+                _buildTab(0, 'Sensors (${dash.onlineSensorsCount}/7)'),
                 const SizedBox(width: 4),
                 _buildTab(1, 'Servos (${dash.onlineServosCount}/8)'),
                 const SizedBox(width: 4),
@@ -470,6 +479,12 @@ class _HardwareSectionState extends State<HardwareSection> {
         title: 'Ultrasonic Sensor 4',
         subtitle: 'Pen 4',
         isConnected: dash.ultrasonic4Conn,
+        icon: Icons.sensors_rounded,
+      ),
+      _SensorTile(
+        title: 'Ultrasonic Sensor 5',
+        subtitle: 'Foot Bath',
+        isConnected: dash.ultrasonic5Conn,
         icon: Icons.sensors_rounded,
       ),
       _SensorTile(
@@ -920,10 +935,14 @@ class _SensorTile extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                     fontSize: 14,
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 Text(
                   subtitle,
                   style: TextStyle(color: muted, fontSize: 12),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
