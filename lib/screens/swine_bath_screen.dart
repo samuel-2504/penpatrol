@@ -16,22 +16,19 @@ String _formatDuration(double minutes) {
 }
 
 enum _ValveLevel {
-  low('Low', 35),
-  normal('Normal', 55),
-  high('High', 75);
+  low('Low', 35 / 90 * 100),
+  high('High', 75 / 90 * 100);
 
-  const _ValveLevel(this.label, this.angle);
+  const _ValveLevel(this.label, this.intensity);
 
   final String label;
-  final int angle;
-
-  double get intensity => angle / 90.0 * 100.0;
+  final double intensity;
 
   static _ValveLevel nearestToIntensity(double intensity) {
-    final angle = intensity / 100.0 * 90.0;
     return values.reduce(
       (closest, level) =>
-          (level.angle - angle).abs() < (closest.angle - angle).abs()
+          (level.intensity - intensity).abs() <
+                  (closest.intensity - intensity).abs()
               ? level
               : closest,
     );
@@ -127,9 +124,8 @@ class _ScheduleCard extends StatelessWidget {
     final provider = context.read<ScheduleProvider>();
     final muted = context.extras.muted;
     final border = context.extras.border;
-
-    // Calculate dynamic servo degrees for display
-    final int servoAngle = ((schedule.intensity / 100.0) * 90.0).round();
+    final intensityLabel =
+        _ValveLevel.nearestToIntensity(schedule.intensity).label;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -168,7 +164,7 @@ class _ScheduleCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Valve: $servoAngle° · Pump: ${_formatDuration(schedule.duration)}',
+                  'Intensity: $intensityLabel · Pump: ${_formatDuration(schedule.duration)}',
                   style: const TextStyle(
                       color: AppColors.teal,
                       fontSize: 11,
@@ -212,7 +208,7 @@ class _ScheduleFormState extends State<_ScheduleForm> {
   final _titleController = TextEditingController();
   TimeOfDay _time = const TimeOfDay(hour: 8, minute: 0);
   final List<String> _selectedDays = [];
-  _ValveLevel _valveLevel = _ValveLevel.normal;
+  _ValveLevel _valveLevel = _ValveLevel.low;
   double _duration = 5.0;
   bool _isSaving = false;
 
@@ -419,32 +415,19 @@ class _ScheduleFormState extends State<_ScheduleForm> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Water Pump & Servo Settings',
-                          style: TextStyle(
-                              color: muted, fontWeight: FontWeight.bold),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text('${_valveLevel.angle}° Servo',
-                          style: const TextStyle(
-                              color: AppColors.teal,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12)),
-                    ],
+                  Text(
+                    'Water Pump & Intensity Settings',
+                    style: TextStyle(
+                        color: muted, fontWeight: FontWeight.bold),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 16),
                   Wrap(
                     spacing: 8,
                     children: _ValveLevel.values.map((level) {
                       return ChoiceChip(
-                        label: Text('${level.label} (${level.angle}°)'),
+                        label: Text(level.label),
                         selected: _valveLevel == level,
                         selectedColor: AppColors.teal.withValues(alpha: 0.25),
                         onSelected: (_) => setState(() => _valveLevel = level),
@@ -453,7 +436,7 @@ class _ScheduleFormState extends State<_ScheduleForm> {
                   ),
                   const SizedBox(height: 12),
                   CustomSlider(
-                    label: 'Pump Relay Duration (1–10 min, 30s steps)',
+                    label: 'Duration',
                     value: _duration,
                     min: Schedule.minDurationMinutes,
                     max: Schedule.maxDurationMinutes,

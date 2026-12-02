@@ -299,7 +299,7 @@ class HardwareSection extends StatefulWidget {
 }
 
 class _HardwareSectionState extends State<HardwareSection> {
-  int _tabIndex = 0; // 0: Sensors (7), 1: Servos (8), 2: Pumps (2)
+  int _tabIndex = 0; // 0: Sensors (7), 1: Servos (7), 2: Pumps (2)
 
   @override
   Widget build(BuildContext context) {
@@ -346,7 +346,7 @@ class _HardwareSectionState extends State<HardwareSection> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '$totalOnline of 17 online',
+                            '$totalOnline of 16 online',
                             style: TextStyle(color: muted, fontSize: 13),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -405,7 +405,7 @@ class _HardwareSectionState extends State<HardwareSection> {
               children: [
                 _buildTab(0, 'Sensors (${dash.onlineSensorsCount}/7)'),
                 const SizedBox(width: 4),
-                _buildTab(1, 'Servos (${dash.onlineServosCount}/8)'),
+                _buildTab(1, 'Servos (${dash.onlineServosCount}/7)'),
                 const SizedBox(width: 4),
                 _buildTab(2, 'Pumps (${dash.onlinePumpsCount}/2)'),
               ],
@@ -539,12 +539,6 @@ class _HardwareSectionState extends State<HardwareSection> {
         title: 'Servo 7 (Ball Valve)',
         subtitle: 'Pump 2 to Foot Bath',
         isConnected: dash.servo7Conn,
-        icon: Icons.tune_rounded,
-      ),
-      _SensorTile(
-        title: 'Servo 8 (Ball Valve)',
-        subtitle: 'Pump 2 to Pen Disinfection',
-        isConnected: dash.servo8Conn,
         icon: Icons.tune_rounded,
       ),
     ];

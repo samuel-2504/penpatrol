@@ -123,7 +123,6 @@ class DashboardProvider extends ChangeNotifier {
   bool servo5Conn = false; // Servo 5: Pump 1 to Pen
   bool servo6Conn = false; // Servo 6: Pump 2 to Tunnel
   bool servo7Conn = false; // Servo 7: Pump 2 to Foot Bath
-  bool servo8Conn = false; // Servo 8: Pump 2 to Pen (Disinfection)
 
   // Pumps & Relays
   bool pump1Conn = false; // Pump 1 (Relay 1)
@@ -136,7 +135,6 @@ class DashboardProvider extends ChangeNotifier {
   bool get valve1PenConn => servo5Conn;
   bool get valve2TunnelConn => servo6Conn;
   bool get valve3FBathConn => servo7Conn;
-  bool get valve4PenConn => servo8Conn;
   bool get pir1Conn => ultrasonic1Conn;
   bool get pir2Conn => ultrasonic2Conn;
   bool get pir3Conn => ultrasonic3Conn;
@@ -222,11 +220,6 @@ class DashboardProvider extends ChangeNotifier {
                 data['servo7'] ??
                 data['valve3_fBath']) as bool?) ??
             false;
-        servo8Conn = ((data['servo_8'] ??
-                data['servo8'] ??
-                data['valve4_pen'] ??
-                data['pump8']) as bool?) ??
-            false;
 
         // Pumps (Relays 1 & 2)
         pump1Conn = ((data['pump_1'] ??
@@ -257,7 +250,6 @@ class DashboardProvider extends ChangeNotifier {
         servo5Conn = false;
         servo6Conn = false;
         servo7Conn = false;
-        servo8Conn = false;
         pump1Conn = false;
         pump2Conn = false;
       }
@@ -426,8 +418,7 @@ class DashboardProvider extends ChangeNotifier {
         servo4Conn &&
         servo5Conn &&
         servo6Conn &&
-        servo7Conn &&
-        servo8Conn;
+        servo7Conn;
     return allConnected ? 'READY' : 'OFFLINE';
   }
 
@@ -453,7 +444,6 @@ class DashboardProvider extends ChangeNotifier {
         servo5Conn,
         servo6Conn,
         servo7Conn,
-        servo8Conn,
       ].where((c) => c).length;
 
   int get onlinePumpsCount => [
@@ -626,7 +616,6 @@ class DashboardProvider extends ChangeNotifier {
         'Servo 5': servo5Conn,
         'Servo 6': servo6Conn,
         'Servo 7': servo7Conn,
-        'Servo 8': servo8Conn,
         'Pump 1': pump1Conn,
         'Pump 2': pump2Conn,
       };
@@ -692,7 +681,7 @@ class DashboardProvider extends ChangeNotifier {
       _hardwareStatusController.add(
         HardwareStatusEvent(
           title: title,
-          message: '$preview$suffix went offline ($onlineCount of 17 online).',
+          message: '$preview$suffix went offline ($onlineCount of 16 online).',
           isOnline: false,
           timestamp: now,
         ),
@@ -708,7 +697,7 @@ class DashboardProvider extends ChangeNotifier {
       _hardwareStatusController.add(
         HardwareStatusEvent(
           title: title,
-          message: '$preview$suffix came online ($onlineCount of 17 online).',
+          message: '$preview$suffix came online ($onlineCount of 16 online).',
           isOnline: true,
           timestamp: now,
         ),

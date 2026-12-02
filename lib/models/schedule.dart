@@ -2,7 +2,7 @@ class Schedule {
   static const minDurationMinutes = 1.0;
   static const maxDurationMinutes = 10.0;
   static const defaultDurationMinutes = 5.0;
-  static const defaultIntensity = 55 / 90 * 100;
+  static const defaultIntensity = 35 / 90 * 100;
 
   final String id;
   final String title;
