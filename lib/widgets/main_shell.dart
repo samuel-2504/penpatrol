@@ -67,25 +67,78 @@ class _MainShellState extends State<MainShell> {
 
   Future<void> _handleSprayScheduleEvent(SprayScheduleEvent event) {
     final scheduleName = event.scheduleTitle;
+    final hasName = scheduleName != null && scheduleName.isNotEmpty;
     final durationText = event.durationMinutes != null
         ? ' (${event.durationMinutes!.round()} min)'
         : '';
-    final description = scheduleName != null && scheduleName.isNotEmpty
-        ? 'Scheduled spray "$scheduleName" is currently ongoing and active$durationText.'
-        : 'Spray schedule is currently ongoing and active$durationText.';
+    final daysText =
+        event.selectedDays.isNotEmpty ? event.selectedDays.join(', ') : '';
+    final timeText = event.scheduleTime ?? '';
+    final whenText = [
+      if (timeText.isNotEmpty) timeText,
+      if (daysText.isNotEmpty) daysText,
+    ].join(' · ');
 
-    return _recordSystemNotification(
-      title: 'Spray Schedule Active',
-      shortMessage: scheduleName != null && scheduleName.isNotEmpty
-          ? '"$scheduleName" spray schedule is ongoing.'
-          : 'Spray schedule is ongoing and active.',
-      description: description,
-      historyCategory: 'Swine Bath',
-      severity: AlertSeverity.info,
-      icon: Icons.water_drop_rounded,
-      accentColor: AppColors.teal,
-      timestamp: event.timestamp,
-    );
+    switch (event.phase) {
+      case SwineBathPhase.scheduled:
+        final targetText =
+            whenText.isNotEmpty ? ' at $whenText' : '';
+        final shortMessage = hasName
+            ? '"$scheduleName" is scheduled to run$targetText.'
+            : 'Swine bath is scheduled to run$targetText.';
+        final description = hasName
+            ? 'Swine bath schedule "$scheduleName" is enabled and will run$targetText$durationText.'
+            : 'Swine bath schedule is enabled and will run$targetText$durationText.';
+
+        return _recordSystemNotification(
+          title: 'Swine Bath Scheduled',
+          shortMessage: shortMessage,
+          description: description,
+          historyCategory: 'Swine Bath',
+          severity: AlertSeverity.info,
+          icon: Icons.schedule_rounded,
+          accentColor: AppColors.teal,
+          timestamp: event.timestamp,
+        );
+
+      case SwineBathPhase.ongoing:
+        final shortMessage = hasName
+            ? '"$scheduleName" swine bath is currently ongoing.'
+            : 'Swine bath is currently ongoing.';
+        final description = hasName
+            ? 'Swine bath "$scheduleName" is currently ongoing${whenText.isNotEmpty ? ' ($whenText)' : ''}$durationText.'
+            : 'Swine bath is currently ongoing$durationText.';
+
+        return _recordSystemNotification(
+          title: 'Swine Bath Ongoing',
+          shortMessage: shortMessage,
+          description: description,
+          historyCategory: 'Swine Bath',
+          severity: AlertSeverity.info,
+          icon: Icons.water_drop_rounded,
+          accentColor: AppColors.teal,
+          timestamp: event.timestamp,
+        );
+
+      case SwineBathPhase.finished:
+        final shortMessage = hasName
+            ? '"$scheduleName" swine bath has finished.'
+            : 'Swine bath has finished.';
+        final description = hasName
+            ? 'Swine bath "$scheduleName" has finished${whenText.isNotEmpty ? ' ($whenText)' : ''}$durationText.'
+            : 'Swine bath cycle has finished$durationText.';
+
+        return _recordSystemNotification(
+          title: 'Swine Bath Finished',
+          shortMessage: shortMessage,
+          description: description,
+          historyCategory: 'Swine Bath',
+          severity: AlertSeverity.info,
+          icon: Icons.check_circle_rounded,
+          accentColor: AppColors.teal,
+          timestamp: event.timestamp,
+        );
+    }
   }
 
   Future<void> _handleFootBathEvent(FootBathEvent event) {
