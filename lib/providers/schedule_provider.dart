@@ -39,17 +39,7 @@ class ScheduleProvider extends ChangeNotifier {
         rawMap.forEach((key, value) {
           if (value is Map) {
             final data = Map<String, dynamic>.from(value);
-            loaded.add(Schedule(
-              id: key,
-              title: data['title']?.toString() ?? 'Swine Bath',
-              time: data['time']?.toString() ?? '08:00',
-              selectedDays: List<String>.from(data['selectedDays'] ?? []),
-              enabled: data['enabled'] as bool? ?? false,
-              intensity: (data['intensity'] as num?)?.toDouble() ??
-                  Schedule.defaultIntensity,
-              duration: (data['duration'] as num?)?.toDouble() ??
-                  Schedule.defaultDurationMinutes,
-            ));
+            loaded.add(Schedule.fromDatabase(key, data));
           }
         });
 
@@ -81,17 +71,7 @@ class ScheduleProvider extends ChangeNotifier {
         rawMap.forEach((key, value) {
           if (value is Map) {
             final data = Map<String, dynamic>.from(value);
-            loaded.add(Schedule(
-              id: key,
-              title: data['title']?.toString() ?? 'Swine Bath',
-              time: data['time']?.toString() ?? '08:00',
-              selectedDays: List<String>.from(data['selectedDays'] ?? []),
-              enabled: data['enabled'] as bool? ?? false,
-              intensity: (data['intensity'] as num?)?.toDouble() ??
-                  Schedule.defaultIntensity,
-              duration: (data['duration'] as num?)?.toDouble() ??
-                  Schedule.defaultDurationMinutes,
-            ));
+            loaded.add(Schedule.fromDatabase(key, data));
           }
         });
 
@@ -109,74 +89,74 @@ class ScheduleProvider extends ChangeNotifier {
 
   /// Add a new swine bath schedule to Firebase
   Future<void> addSchedule(Schedule schedule) async {
-    final Map<String, dynamic> scheduleData = {
-      'title': schedule.title,
-      'time': schedule.time,
-      'selectedDays': schedule.selectedDays,
-      'enabled': schedule.enabled,
-      'intensity': schedule.intensity,
-      'duration': schedule.duration,
-    };
+    await _dbRef
+        .child('swine_bath_schedules/${schedule.id}')
+        .set(schedule.toDatabase());
 
-    // Save schedule node
-    await _dbRef.child('swine_bath_schedules/${schedule.id}').set(scheduleData);
-
-    // If enabled on creation, turn OFF all other schedules & update Arduino controls
-    if (schedule.enabled) {
-      await toggleEnabled(schedule.id, true);
+    if (schedule.isEnabled) {
+      await toggleEnabled(
+        schedule.id,
+        true,
+        activeScheduleOverride: schedule,
+      );
     }
   }
 
   /// Update an existing swine bath schedule in Firebase
   Future<void> updateSchedule(Schedule schedule) async {
-    final Map<String, dynamic> scheduleData = {
-      'title': schedule.title,
-      'time': schedule.time,
-      'selectedDays': schedule.selectedDays,
-      'enabled': schedule.enabled,
-      'intensity': schedule.intensity,
-      'duration': schedule.duration,
-    };
-
-    await _dbRef.child('swine_bath_schedules/${schedule.id}').set(scheduleData);
-
-    if (schedule.enabled) {
-      await _syncHardwareControlNode(activeScheduleOverride: schedule);
-    }
+    await _dbRef
+        .child('swine_bath_schedules/${schedule.id}')
+        .set(schedule.toDatabase());
+    await _syncHardwareControlNode(
+      activeScheduleOverride: schedule.isEnabled ? schedule : null,
+      excludedScheduleId: schedule.isEnabled ? null : schedule.id,
+    );
   }
 
   /// Delete schedule from Firebase
   Future<void> removeSchedule(String id) async {
     await _dbRef.child('swine_bath_schedules/$id').remove();
-    await _syncHardwareControlNode();
+    await _syncHardwareControlNode(excludedScheduleId: id);
   }
 
   /// Toggle schedule ON/OFF in Firebase
-  Future<void> toggleEnabled(String id, bool value) async {
+  Future<void> toggleEnabled(
+    String id,
+    bool value, {
+    Schedule? activeScheduleOverride,
+  }) async {
     final updates = <String, dynamic>{};
 
     if (value) {
       // Single active schedule rule: Turn this ON and ALL others OFF
       for (final s in _schedules) {
-        updates['swine_bath_schedules/${s.id}/enabled'] = (s.id == id);
+        updates['swine_bath_schedules/${s.id}/isEnabled'] = (s.id == id);
       }
+      updates['swine_bath_schedules/$id/isEnabled'] = true;
     } else {
-      updates['swine_bath_schedules/$id/enabled'] = false;
+      updates['swine_bath_schedules/$id/isEnabled'] = false;
     }
 
     await _dbRef.update(updates);
-    await _syncHardwareControlNode();
+    await _syncHardwareControlNode(
+      activeScheduleOverride: value ? activeScheduleOverride : null,
+      excludedScheduleId: value ? null : id,
+    );
   }
 
   /// Syncs active schedule parameters directly to the Arduino node in Firebase
   /// Modifies `pump1_pen` (5V Relay) and `valve1_pen` (0-90° Servo on PCA9685)
   Future<void> _syncHardwareControlNode(
-      {Schedule? activeScheduleOverride}) async {
-    final activeSchedule = activeScheduleOverride ??
-        _schedules.cast<Schedule?>().firstWhere(
-              (s) => s != null && s.enabled,
-              orElse: () => null,
-            );
+      {Schedule? activeScheduleOverride, String? excludedScheduleId}) async {
+    Schedule? activeSchedule = activeScheduleOverride;
+    if (activeSchedule == null) {
+      for (final schedule in _schedules) {
+        if (schedule.id != excludedScheduleId && schedule.isEnabled) {
+          activeSchedule = schedule;
+          break;
+        }
+      }
+    }
 
     if (activeSchedule != null) {
       // Map Intensity (0 - 100%) to PCA9685 Servo Angle (0° to 90°)
@@ -190,8 +170,10 @@ class ScheduleProvider extends ChangeNotifier {
         'duration_minutes': activeSchedule.duration,
         'active_schedule_id': activeSchedule.id,
         'title': activeSchedule.title,
-        'time': activeSchedule.time,
+        'time': activeSchedule.timeString,
         'selectedDays': activeSchedule.selectedDays,
+        'isEnabled': activeSchedule.isEnabled,
+        'isRepeat': activeSchedule.isRepeat,
       });
     } else {
       // Turn OFF hardware controls when no schedule is active
@@ -201,6 +183,9 @@ class ScheduleProvider extends ChangeNotifier {
         'intensity_percent': 0.0,
         'duration_minutes': 0.0,
         'active_schedule_id': null,
+        'isEnabled': false,
+        'isRepeat': false,
+        'selectedDays': <int>[],
       });
     }
   }

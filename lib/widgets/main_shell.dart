@@ -28,6 +28,7 @@ class _MainShellState extends State<MainShell> {
   StreamSubscription<FootBathEvent>? _footBathSub;
   StreamSubscription<ThermalAlertEvent>? _thermalAlertSub;
   StreamSubscription<HardwareStatusEvent>? _hardwareStatusSub;
+  Timer? _snackBarTimer;
 
   static const _screens = [
     DashboardScreen(),
@@ -203,50 +204,56 @@ class _MainShellState extends State<MainShell> {
     final alertsProvider = context.read<AlertsProvider>();
     final historyProvider = context.read<HistoryProvider>();
 
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: AppColors.titleBarBlue,
-          duration: const Duration(seconds: 3),
-          content: Row(
-            children: [
-              Icon(icon, color: accentColor),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
+    _snackBarTimer?.cancel();
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    final controller = messenger.showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: AppColors.titleBarBlue,
+        duration: const Duration(seconds: 3),
+        content: Row(
+          children: [
+            Icon(icon, color: accentColor),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
                     ),
-                    Text(
-                      shortMessage,
-                      style:
-                          const TextStyle(fontSize: 12, color: Colors.white70),
-                    ),
-                  ],
-                ),
+                  ),
+                  Text(
+                    shortMessage,
+                    style:
+                        const TextStyle(fontSize: 12, color: Colors.white70),
+                  ),
+                ],
               ),
-            ],
-          ),
-          action: SnackBarAction(
-            label: 'VIEW',
-            textColor: accentColor,
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const AlertsScreen()),
-              );
-            },
-          ),
+            ),
+          ],
         ),
-      );
+        action: SnackBarAction(
+          label: 'VIEW',
+          textColor: accentColor,
+          onPressed: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const AlertsScreen()),
+            );
+          },
+        ),
+      ),
+    );
+    _snackBarTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) {
+        controller.close();
+      }
+    });
 
     try {
       await Future.wait([
@@ -273,6 +280,7 @@ class _MainShellState extends State<MainShell> {
 
   @override
   void dispose() {
+    _snackBarTimer?.cancel();
     _tunnelMotionSub?.cancel();
     _sprayScheduleSub?.cancel();
     _footBathSub?.cancel();

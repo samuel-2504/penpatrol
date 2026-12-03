@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
+import '../models/schedule.dart';
 
 class TunnelMotionEvent {
   final String mode;
@@ -170,9 +171,11 @@ class DashboardProvider extends ChangeNotifier {
   Map<String, bool> _prevHardwareStates = {};
   bool espOnline = false;
   String? _activeScheduleId;
+  bool _activeScheduleEnabled = false;
+  bool _activeScheduleRepeat = true;
   String? _activeScheduleTitle;
   String? _activeScheduleTime;
-  List<String> _activeScheduleDays = const [];
+  List<int> _activeScheduleDays = const [];
   double? _activeScheduleDuration;
   String? _lastScheduledNotifiedId;
   SwineBathPhase? _lastEmittedPhase;
@@ -215,9 +218,8 @@ class DashboardProvider extends ChangeNotifier {
             ((data['ultrasonic_4'] ?? data['pir_4']) as bool?) ?? false;
         ultrasonic5Conn =
             ((data['ultrasonic_5'] ?? data['pir_5']) as bool?) ?? false;
-        tofConn = ((data['tof'] ??
-                data['vl53l1x'] ??
-                data['tof_vl53l1x']) as bool?) ??
+        tofConn = ((data['tof'] ?? data['vl53l1x'] ?? data['tof_vl53l1x'])
+                as bool?) ??
             false;
         mlx90640Conn = (data['mlx90640'] as bool?) ?? false;
 
@@ -358,17 +360,20 @@ class DashboardProvider extends ChangeNotifier {
             (data['pump1_pen'] as bool?) ?? false; // True if pump is on
         _isSwineBathTest = (data['test_active'] as bool?) ?? false;
         _activeScheduleId = data['active_schedule_id']?.toString();
+        _activeScheduleEnabled =
+            (data['isEnabled'] as bool?) ?? (_activeScheduleId != null);
+        _activeScheduleRepeat = data['isRepeat'] as bool? ?? true;
         _activeScheduleTitle = data['title']?.toString();
         _activeScheduleTime = data['time']?.toString();
-        _activeScheduleDays = data['selectedDays'] is List
-            ? List<String>.from(data['selectedDays'] as List)
-            : const [];
+        _activeScheduleDays = _parseScheduleDays(data['selectedDays']);
         _activeScheduleDuration =
             (data['duration_minutes'] as num?)?.toDouble();
       } else {
         swineBathOn = false;
         _isSwineBathTest = false;
         _activeScheduleId = null;
+        _activeScheduleEnabled = false;
+        _activeScheduleRepeat = true;
         _activeScheduleTitle = null;
         _activeScheduleTime = null;
         _activeScheduleDays = const [];
@@ -415,14 +420,34 @@ class DashboardProvider extends ChangeNotifier {
     if (_rootSprayScheduleActive) return true;
     if (_isSwineBathTest && swineBathOn) return true;
     if (_activeScheduleId != null) {
-      return _isWithinScheduleWindow(
-        _activeScheduleTime,
-        _activeScheduleDays,
-        _activeScheduleDuration,
-        DateTime.now(),
-      );
+      return _activeSchedule.isRunningAt(DateTime.now());
     }
     return swineBathOn;
+  }
+
+  Schedule get _activeSchedule => Schedule(
+        id: _activeScheduleId ?? '',
+        title: _activeScheduleTitle ?? 'Swine Bath',
+        time: _parseTime(_activeScheduleTime),
+        selectedDays: _activeScheduleDays,
+        duration: _activeScheduleDuration ?? Schedule.defaultDurationMinutes,
+        isEnabled: _activeScheduleEnabled,
+        isRepeat: _activeScheduleRepeat,
+      );
+
+  static TimeOfDay _parseTime(String? time) {
+    final parts = time?.split(':') ?? const [];
+    final hour = parts.length == 2 ? int.tryParse(parts[0]) : null;
+    final minute = parts.length == 2 ? int.tryParse(parts[1]) : null;
+    if (hour == null ||
+        minute == null ||
+        hour < 0 ||
+        hour > 23 ||
+        minute < 0 ||
+        minute > 59) {
+      return const TimeOfDay(hour: 0, minute: 0);
+    }
+    return TimeOfDay(hour: hour, minute: minute);
   }
 
   String get swineBathStatus {
@@ -603,31 +628,26 @@ class DashboardProvider extends ChangeNotifier {
     'Sun',
   ];
 
-  bool _isWithinScheduleWindow(
-    String? timeStr,
-    List<String> days,
-    double? durationMinutes,
-    DateTime now,
-  ) {
-    if (timeStr == null || !timeStr.contains(':')) return false;
-    final dayName = _weekdayNames[now.weekday - 1];
-    if (days.isNotEmpty && !days.contains(dayName)) return false;
-
-    final parts = timeStr.split(':');
-    if (parts.length != 2) return false;
-    final hour = int.tryParse(parts[0]);
-    final minute = int.tryParse(parts[1]);
-    if (hour == null || minute == null) return false;
-
-    final start = DateTime(now.year, now.month, now.day, hour, minute);
-    final durationSeconds = ((durationMinutes ?? 1.0) * 60).round();
-    final end = start.add(Duration(seconds: durationSeconds));
-    return !now.isBefore(start) && now.isBefore(end);
+  static List<int> _parseScheduleDays(dynamic value) {
+    if (value is! List) return const [];
+    final days = <int>{};
+    for (final day in value) {
+      final parsed =
+          day is num ? day.toInt() : _weekdayNames.indexOf(day.toString()) + 1;
+      if (parsed >= 1 && parsed <= 7) days.add(parsed);
+    }
+    return days.toList()..sort();
   }
+
+  List<String> get _activeScheduleDayLabels => _activeScheduleDays
+      .map((day) => _weekdayNames[day - 1])
+      .toList(growable: false);
 
   void _evaluateSwineBathState() {
     final now = DateTime.now();
-    final hasSchedule = _activeScheduleId != null && !_isSwineBathTest;
+    final hasSchedule = _activeScheduleId != null &&
+        _activeScheduleEnabled &&
+        !_isSwineBathTest;
     final runningNow = isSwineBathRunningNow;
 
     if (runningNow) {
@@ -640,7 +660,7 @@ class DashboardProvider extends ChangeNotifier {
           SprayScheduleEvent(
             scheduleTitle: _activeScheduleTitle,
             scheduleTime: _activeScheduleTime,
-            selectedDays: _activeScheduleDays,
+            selectedDays: _activeScheduleDayLabels,
             durationMinutes: _activeScheduleDuration,
             phase: SwineBathPhase.ongoing,
             timestamp: now,
@@ -658,13 +678,20 @@ class DashboardProvider extends ChangeNotifier {
         SprayScheduleEvent(
           scheduleTitle: _activeScheduleTitle,
           scheduleTime: _activeScheduleTime,
-          selectedDays: _activeScheduleDays,
+          selectedDays: _activeScheduleDayLabels,
           durationMinutes: _activeScheduleDuration,
           phase: SwineBathPhase.finished,
           timestamp: now,
         ),
       );
       _lastOngoingScheduleId = null;
+      if (!_activeScheduleRepeat &&
+          _activeScheduleEnabled &&
+          _activeScheduleId != null) {
+        final scheduleId = _activeScheduleId!;
+        _activeScheduleEnabled = false;
+        unawaited(_disableCompletedRunOnceSchedule(scheduleId));
+      }
       notifyListeners();
       return;
     }
@@ -677,7 +704,7 @@ class DashboardProvider extends ChangeNotifier {
           SprayScheduleEvent(
             scheduleTitle: _activeScheduleTitle,
             scheduleTime: _activeScheduleTime,
-            selectedDays: _activeScheduleDays,
+            selectedDays: _activeScheduleDayLabels,
             durationMinutes: _activeScheduleDuration,
             phase: SwineBathPhase.scheduled,
             timestamp: now,
@@ -687,6 +714,20 @@ class DashboardProvider extends ChangeNotifier {
     } else {
       _lastScheduledNotifiedId = null;
       _lastEmittedPhase = null;
+    }
+  }
+
+  Future<void> _disableCompletedRunOnceSchedule(String scheduleId) async {
+    try {
+      await _dbRef.update({
+        'swine_bath_schedules/$scheduleId/isEnabled': false,
+        'controls/swine_bath/isEnabled': false,
+        'controls/swine_bath/pump1_pen': false,
+        'controls/swine_bath/valve1_pen': 0,
+        'controls/swine_bath/intensity_percent': 0.0,
+      });
+    } catch (error) {
+      debugPrint('Failed to turn off completed swine bath schedule: $error');
     }
   }
 

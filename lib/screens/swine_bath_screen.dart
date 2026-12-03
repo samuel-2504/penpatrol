@@ -26,11 +26,10 @@ enum _ValveLevel {
 
   static _ValveLevel nearestToIntensity(double intensity) {
     return values.reduce(
-      (closest, level) =>
-          (level.intensity - intensity).abs() <
-                  (closest.intensity - intensity).abs()
-              ? level
-              : closest,
+      (closest, level) => (level.intensity - intensity).abs() <
+              (closest.intensity - intensity).abs()
+          ? level
+          : closest,
     );
   }
 }
@@ -157,14 +156,14 @@ class _ScheduleCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis),
                 const SizedBox(height: 4),
                 Text(
-                  '${schedule.time} · ${schedule.selectedDays.join(", ")}',
+                  '${schedule.timeString} · ${schedule.selectedDays.map((day) => Schedule.weekdayLabels[day - 1]).join(", ")}',
                   style: TextStyle(color: muted, fontSize: 12),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Intensity: $intensityLabel · Pump: ${_formatDuration(schedule.duration)}',
+                  '${schedule.isRepeat ? 'Repeat weekly' : 'Run once'} · Intensity: $intensityLabel · Pump: ${_formatDuration(schedule.duration)}',
                   style: const TextStyle(
                       color: AppColors.teal,
                       fontSize: 11,
@@ -174,7 +173,7 @@ class _ScheduleCard extends StatelessWidget {
             ),
           ),
           Switch(
-            value: schedule.enabled,
+            value: schedule.isEnabled,
             activeThumbColor: Colors.white,
             activeTrackColor: AppColors.teal,
             onChanged: (v) => provider.toggleEnabled(schedule.id, v),
@@ -207,14 +206,14 @@ class _ScheduleForm extends StatefulWidget {
 class _ScheduleFormState extends State<_ScheduleForm> {
   final _titleController = TextEditingController();
   TimeOfDay _time = const TimeOfDay(hour: 8, minute: 0);
-  final List<String> _selectedDays = [];
+  final List<int> _selectedDays = [];
   _ValveLevel _valveLevel = _ValveLevel.low;
   double _duration = 5.0;
   bool _isSaving = false;
 
   String? _errorMessage;
 
-  static const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  static const _days = Schedule.weekdayLabels;
 
   @override
   void initState() {
@@ -222,20 +221,10 @@ class _ScheduleFormState extends State<_ScheduleForm> {
     final schedule = widget.schedule;
     if (schedule != null) {
       _titleController.text = schedule.title;
-      final timeParts = schedule.time.split(':');
-      if (timeParts.length == 2) {
-        final hour = int.tryParse(timeParts[0]);
-        final minute = int.tryParse(timeParts[1]);
-        if (hour != null &&
-            minute != null &&
-            hour >= 0 &&
-            hour < 24 &&
-            minute >= 0 &&
-            minute < 60) {
-          _time = TimeOfDay(hour: hour, minute: minute);
-        }
+      if (schedule.isRepeat) {
+        _selectedDays.addAll(schedule.selectedDays);
       }
-      _selectedDays.addAll(schedule.selectedDays);
+      _time = schedule.time;
       _valveLevel = _ValveLevel.nearestToIntensity(schedule.intensity);
       _duration = schedule.duration
           .clamp(Schedule.minDurationMinutes, Schedule.maxDurationMinutes)
@@ -259,11 +248,17 @@ class _ScheduleFormState extends State<_ScheduleForm> {
       _errorMessage = null;
     });
 
-    if (_titleController.text.trim().isEmpty || _selectedDays.isEmpty) {
+    if (_titleController.text.trim().isEmpty) {
       setState(() {
-        _errorMessage = 'Please enter a title and select at least one day.';
+        _errorMessage = 'Please enter a schedule title.';
       });
       return;
+    }
+
+    final isRepeat = _selectedDays.isNotEmpty;
+    final selectedDays = List<int>.from(_selectedDays);
+    if (!isRepeat) {
+      selectedDays.add(Schedule.defaultRunOnceDay(DateTime.now(), _time));
     }
 
     setState(() {
@@ -276,12 +271,12 @@ class _ScheduleFormState extends State<_ScheduleForm> {
         id: existingSchedule?.id ??
             DateTime.now().millisecondsSinceEpoch.toString(),
         title: _titleController.text.trim(),
-        time:
-            '${_time.hour.toString().padLeft(2, '0')}:${_time.minute.toString().padLeft(2, '0')}',
-        selectedDays: List.from(_selectedDays),
+        time: _time,
+        selectedDays: selectedDays,
         intensity: _valveLevel.intensity,
         duration: _duration,
-        enabled: existingSchedule?.enabled ?? true,
+        isEnabled: existingSchedule?.isEnabled ?? true,
+        isRepeat: isRepeat,
       );
 
       final provider = context.read<ScheduleProvider>();
@@ -379,22 +374,23 @@ class _ScheduleFormState extends State<_ScheduleForm> {
               ],
             ),
             const SizedBox(height: 8),
-            Text('Repeat on', style: TextStyle(color: muted)),
+            Text('Repeat & Days', style: TextStyle(color: muted)),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
-              children: _days.map((d) {
-                final selected = _selectedDays.contains(d);
+              children: List.generate(_days.length, (index) {
+                final day = index + 1;
+                final selected = _selectedDays.contains(day);
                 return FilterChip(
-                  label: Text(d),
+                  label: Text(_days[index]),
                   selected: selected,
                   selectedColor: AppColors.teal.withValues(alpha: 0.25),
                   onSelected: (v) {
                     setState(() {
                       if (v) {
-                        _selectedDays.add(d);
+                        _selectedDays.add(day);
                       } else {
-                        _selectedDays.remove(d);
+                        _selectedDays.remove(day);
                       }
                       if (_errorMessage != null) {
                         _errorMessage = null;
@@ -403,6 +399,11 @@ class _ScheduleFormState extends State<_ScheduleForm> {
                   },
                 );
               }).toList(),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _selectedDays.isNotEmpty ? 'Repeat Weekly' : 'Run Once',
+              style: TextStyle(color: muted, fontSize: 12),
             ),
             const SizedBox(height: 24),
             Container(
@@ -417,8 +418,7 @@ class _ScheduleFormState extends State<_ScheduleForm> {
                 children: [
                   Text(
                     'Water Pump & Intensity Settings',
-                    style: TextStyle(
-                        color: muted, fontWeight: FontWeight.bold),
+                    style: TextStyle(color: muted, fontWeight: FontWeight.bold),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
