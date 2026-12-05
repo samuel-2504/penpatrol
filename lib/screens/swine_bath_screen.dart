@@ -255,11 +255,15 @@ class _ScheduleFormState extends State<_ScheduleForm> {
       return;
     }
 
-    final isRepeat = _selectedDays.isNotEmpty;
-    final selectedDays = List<int>.from(_selectedDays);
-    if (!isRepeat) {
-      selectedDays.add(Schedule.defaultRunOnceDay(DateTime.now(), _time));
+    if (_selectedDays.isEmpty) {
+      setState(() {
+        _errorMessage =
+            'Please select at least one day for the swine bath schedule.';
+      });
+      return;
     }
+
+    final selectedDays = List<int>.from(_selectedDays);
 
     setState(() {
       _isSaving = true;
@@ -276,7 +280,7 @@ class _ScheduleFormState extends State<_ScheduleForm> {
         intensity: _valveLevel.intensity,
         duration: _duration,
         isEnabled: existingSchedule?.isEnabled ?? true,
-        isRepeat: isRepeat,
+        isRepeat: true,
       );
 
       final provider = context.read<ScheduleProvider>();
@@ -402,7 +406,7 @@ class _ScheduleFormState extends State<_ScheduleForm> {
             ),
             const SizedBox(height: 8),
             Text(
-              _selectedDays.isNotEmpty ? 'Repeat Weekly' : 'Run Once',
+              'Select at least one day to repeat weekly',
               style: TextStyle(color: muted, fontSize: 12),
             ),
             const SizedBox(height: 24),
