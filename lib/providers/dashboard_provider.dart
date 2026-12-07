@@ -16,6 +16,12 @@ class TunnelMotionEvent {
   });
 }
 
+class TunnelSprayEvent {
+  final DateTime timestamp;
+
+  const TunnelSprayEvent({required this.timestamp});
+}
+
 enum SwineBathPhase { scheduled, ongoing, finished }
 
 class SprayScheduleEvent {
@@ -117,6 +123,11 @@ class DashboardProvider extends ChangeNotifier {
       StreamController<TunnelMotionEvent>.broadcast();
   Stream<TunnelMotionEvent> get tunnelMotionEvents =>
       _tunnelMotionController.stream;
+
+  final StreamController<TunnelSprayEvent> _tunnelSprayController =
+      StreamController<TunnelSprayEvent>.broadcast();
+  Stream<TunnelSprayEvent> get tunnelSprayEvents =>
+      _tunnelSprayController.stream;
 
   final StreamController<SprayScheduleEvent> _sprayScheduleController =
       StreamController<SprayScheduleEvent>.broadcast();
@@ -350,8 +361,7 @@ class DashboardProvider extends ChangeNotifier {
       } else {
         _controlsTunnelOn = false;
       }
-      tunnelOn = _controlsTunnelOn || _rootTunnelSprayActive;
-      _checkTunnelMotionAlert();
+      _updateTunnelState();
       notifyListeners();
     });
 
@@ -379,8 +389,7 @@ class DashboardProvider extends ChangeNotifier {
         _rootTunnelSprayActive = false;
         _tunnelMotionDetected = false;
       }
-      tunnelOn = _controlsTunnelOn || _rootTunnelSprayActive;
-      _checkTunnelMotionAlert();
+      _updateTunnelState();
       notifyListeners();
     });
 
@@ -670,6 +679,19 @@ class DashboardProvider extends ChangeNotifier {
     }
   }
 
+  void _updateTunnelState() {
+    final wasTunnelOn = tunnelOn;
+    tunnelOn = _controlsTunnelOn || _rootTunnelSprayActive;
+
+    if (tunnelOn && !wasTunnelOn) {
+      _tunnelSprayController.add(
+        TunnelSprayEvent(timestamp: DateTime.now()),
+      );
+    }
+
+    _checkTunnelMotionAlert();
+  }
+
   static const List<String> _weekdayNames = [
     'Mon',
     'Tue',
@@ -931,6 +953,7 @@ class DashboardProvider extends ChangeNotifier {
     _footBathSub?.cancel();
     _swineBathSub?.cancel();
     _tunnelMotionController.close();
+    _tunnelSprayController.close();
     _sprayScheduleController.close();
     _footBathController.close();
     _thermalAlertController.close();

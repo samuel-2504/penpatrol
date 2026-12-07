@@ -27,6 +27,7 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _index = 0;
   StreamSubscription<TunnelMotionEvent>? _tunnelMotionSub;
+  StreamSubscription<TunnelSprayEvent>? _tunnelSpraySub;
   StreamSubscription<SprayScheduleEvent>? _sprayScheduleSub;
   StreamSubscription<FootBathEvent>? _footBathSub;
   StreamSubscription<ThermalAlertEvent>? _thermalAlertSub;
@@ -49,6 +50,8 @@ class _MainShellState extends State<MainShell> {
     final scheduleProvider = context.read<ScheduleProvider>();
     _tunnelMotionSub =
         dashboardProvider.tunnelMotionEvents.listen(_handleTunnelMotionEvent);
+    _tunnelSpraySub =
+        dashboardProvider.tunnelSprayEvents.listen(_handleTunnelSprayEvent);
     _sprayScheduleSub =
         dashboardProvider.sprayScheduleEvents.listen(_handleSprayScheduleEvent);
     _footBathSub =
@@ -118,6 +121,19 @@ class _MainShellState extends State<MainShell> {
       severity: AlertSeverity.warning,
       icon: Icons.notifications_active_rounded,
       accentColor: AppColors.amber,
+      timestamp: event.timestamp,
+    );
+  }
+
+  Future<void> _handleTunnelSprayEvent(TunnelSprayEvent event) {
+    return _recordSystemNotification(
+      title: 'Disinfection Tunnel Spray Active',
+      shortMessage: 'Disinfection tunnel spray is active.',
+      description: 'Disinfection tunnel spray is active.',
+      historyCategory: 'Tunnel',
+      severity: AlertSeverity.info,
+      icon: Icons.water_drop_rounded,
+      accentColor: AppColors.teal,
       timestamp: event.timestamp,
     );
   }
@@ -349,6 +365,7 @@ class _MainShellState extends State<MainShell> {
   void dispose() {
     _snackBarTimer?.cancel();
     _tunnelMotionSub?.cancel();
+    _tunnelSpraySub?.cancel();
     _sprayScheduleSub?.cancel();
     _footBathSub?.cancel();
     _thermalAlertSub?.cancel();
