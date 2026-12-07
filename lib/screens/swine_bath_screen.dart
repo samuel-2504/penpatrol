@@ -185,7 +185,7 @@ class _ScheduleCard extends StatelessWidget {
           ),
           IconButton(
             icon: Icon(Icons.delete_outline_rounded, color: muted),
-            onPressed: () => provider.removeSchedule(schedule.id),
+            onPressed: () => provider.removeSchedule(schedule),
           ),
         ],
       ),
@@ -255,6 +255,20 @@ class _ScheduleFormState extends State<_ScheduleForm> {
       return;
     }
 
+    final provider = context.read<ScheduleProvider>();
+    final scheduleName = _titleController.text.trim().toLowerCase();
+    final nameAlreadyExists = provider.schedules.any(
+      (schedule) =>
+          schedule.id != widget.schedule?.id &&
+          schedule.title.trim().toLowerCase() == scheduleName,
+    );
+    if (nameAlreadyExists) {
+      setState(() {
+        _errorMessage = 'A swine bath schedule with this name already exists.';
+      });
+      return;
+    }
+
     if (_selectedDays.isEmpty) {
       setState(() {
         _errorMessage =
@@ -283,7 +297,6 @@ class _ScheduleFormState extends State<_ScheduleForm> {
         isRepeat: true,
       );
 
-      final provider = context.read<ScheduleProvider>();
       if (existingSchedule == null) {
         await provider.addSchedule(schedule);
       } else {

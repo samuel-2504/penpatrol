@@ -14,6 +14,16 @@ class ScheduleUpdatedEvent {
   });
 }
 
+class ScheduleDeletedEvent {
+  final Schedule schedule;
+  final DateTime timestamp;
+
+  const ScheduleDeletedEvent({
+    required this.schedule,
+    required this.timestamp,
+  });
+}
+
 class ScheduleProvider extends ChangeNotifier {
   final DatabaseReference _dbRef = FirebaseDatabase.instanceFor(
     app: Firebase.app(),
@@ -27,12 +37,16 @@ class ScheduleProvider extends ChangeNotifier {
   String? _errorMessage;
   final StreamController<ScheduleUpdatedEvent> _scheduleUpdatedController =
       StreamController<ScheduleUpdatedEvent>.broadcast();
+  final StreamController<ScheduleDeletedEvent> _scheduleDeletedController =
+      StreamController<ScheduleDeletedEvent>.broadcast();
 
   List<Schedule> get schedules => List.unmodifiable(_schedules);
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
   Stream<ScheduleUpdatedEvent> get scheduleUpdatedEvents =>
       _scheduleUpdatedController.stream;
+  Stream<ScheduleDeletedEvent> get scheduleDeletedEvents =>
+      _scheduleDeletedController.stream;
 
   ScheduleProvider() {
     _listenToSchedules();
@@ -159,9 +173,12 @@ class ScheduleProvider extends ChangeNotifier {
   }
 
   /// Delete schedule from Firebase
-  Future<void> removeSchedule(String id) async {
-    await _dbRef.child('swine_bath_schedules/$id').remove();
-    await _syncHardwareControlNode(excludedScheduleId: id);
+  Future<void> removeSchedule(Schedule schedule) async {
+    await _dbRef.child('swine_bath_schedules/${schedule.id}').remove();
+    _scheduleDeletedController.add(
+      ScheduleDeletedEvent(schedule: schedule, timestamp: DateTime.now()),
+    );
+    await _syncHardwareControlNode(excludedScheduleId: schedule.id);
   }
 
   /// Toggle schedule ON/OFF in Firebase
@@ -239,6 +256,7 @@ class ScheduleProvider extends ChangeNotifier {
   void dispose() {
     _scheduleSub?.cancel();
     _scheduleUpdatedController.close();
+    _scheduleDeletedController.close();
     super.dispose();
   }
 }

@@ -32,6 +32,7 @@ class _MainShellState extends State<MainShell> {
   StreamSubscription<ThermalAlertEvent>? _thermalAlertSub;
   StreamSubscription<HardwareStatusEvent>? _hardwareStatusSub;
   StreamSubscription<ScheduleUpdatedEvent>? _scheduleUpdatedSub;
+  StreamSubscription<ScheduleDeletedEvent>? _scheduleDeletedSub;
   Timer? _snackBarTimer;
   final Map<String, DateTime> _recentNotificationEvents = {};
 
@@ -58,6 +59,29 @@ class _MainShellState extends State<MainShell> {
         .listen(_handleHardwareStatusEvent);
     _scheduleUpdatedSub =
         scheduleProvider.scheduleUpdatedEvents.listen(_handleScheduleUpdated);
+    _scheduleDeletedSub =
+        scheduleProvider.scheduleDeletedEvents.listen(_handleScheduleDeleted);
+  }
+
+  Future<void> _handleScheduleDeleted(ScheduleDeletedEvent event) {
+    final schedule = event.schedule;
+    final days = schedule.selectedDays
+        .map((day) => Schedule.weekdayLabels[day - 1])
+        .join(', ');
+    final description =
+        'Swine bath schedule "${schedule.title}" for ${schedule.timeString} '
+        'on $days was deleted.';
+
+    return _recordSystemNotification(
+      title: 'Swine Bath Schedule Deleted',
+      shortMessage: '"${schedule.title}" was deleted.',
+      description: description,
+      historyCategory: 'Swine Bath',
+      severity: AlertSeverity.info,
+      icon: Icons.delete_outline_rounded,
+      accentColor: AppColors.teal,
+      timestamp: event.timestamp,
+    );
   }
 
   Future<void> _handleScheduleUpdated(ScheduleUpdatedEvent event) {
@@ -114,8 +138,7 @@ class _MainShellState extends State<MainShell> {
 
     switch (event.phase) {
       case SwineBathPhase.scheduled:
-        final targetText =
-            whenText.isNotEmpty ? ' at $whenText' : '';
+        final targetText = whenText.isNotEmpty ? ' at $whenText' : '';
         final shortMessage = hasName
             ? '"$scheduleName" is scheduled to run$targetText.'
             : 'Swine bath is scheduled to run$targetText.';
@@ -275,8 +298,7 @@ class _MainShellState extends State<MainShell> {
                   ),
                   Text(
                     shortMessage,
-                    style:
-                        const TextStyle(fontSize: 12, color: Colors.white70),
+                    style: const TextStyle(fontSize: 12, color: Colors.white70),
                   ),
                 ],
               ),
@@ -332,6 +354,7 @@ class _MainShellState extends State<MainShell> {
     _thermalAlertSub?.cancel();
     _hardwareStatusSub?.cancel();
     _scheduleUpdatedSub?.cancel();
+    _scheduleDeletedSub?.cancel();
     super.dispose();
   }
 
