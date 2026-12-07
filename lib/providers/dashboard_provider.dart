@@ -70,6 +70,34 @@ class HardwareStatusEvent {
   });
 }
 
+bool _parseFirebaseBool(dynamic value) {
+  if (value is bool) return value;
+  if (value is num) return value != 0;
+  if (value is String) {
+    switch (value.trim().toLowerCase()) {
+      case 'true':
+      case '1':
+      case 'active':
+      case 'on':
+      case 'running':
+        return true;
+      case 'false':
+      case '0':
+      case 'inactive':
+      case 'off':
+      case 'stopped':
+        return false;
+    }
+  }
+  return false;
+}
+
+int _parseFirebaseInt(dynamic value, {int fallback = 0}) {
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value.trim()) ?? fallback;
+  return fallback;
+}
+
 class DashboardProvider extends ChangeNotifier {
   final DatabaseReference _dbRef = FirebaseDatabase.instanceFor(
     app: Firebase.app(),
@@ -313,7 +341,12 @@ class DashboardProvider extends ChangeNotifier {
         _dbRef.child('controls/disinfection_tunnel').onValue.listen((event) {
       if (event.snapshot.value is Map) {
         final data = Map<String, dynamic>.from(event.snapshot.value as Map);
-        _controlsTunnelOn = (data['spray_active'] as bool?) ?? false;
+        _controlsTunnelOn = _parseFirebaseBool(
+          data['spray_active'] ??
+              data['active'] ??
+              data['running'] ??
+              data['is_active'],
+        );
       } else {
         _controlsTunnelOn = false;
       }
@@ -326,11 +359,22 @@ class DashboardProvider extends ChangeNotifier {
         _dbRef.child('disinfection_tunnel').onValue.listen((event) {
       if (event.snapshot.value is Map) {
         final data = Map<String, dynamic>.from(event.snapshot.value as Map);
-        _rootTunnelSprayActive = (data['spray_active'] as bool?) ?? false;
-        _tunnelMotionDetected = (data['motion_detected'] as bool?) ?? false;
+        _rootTunnelSprayActive = _parseFirebaseBool(
+          data['spray_active'] ??
+              data['active'] ??
+              data['running'] ??
+              data['is_active'],
+        );
+        _tunnelMotionDetected = _parseFirebaseBool(
+          data['motion_detected'] ??
+              data['motion'] ??
+              data['detected_motion'] ??
+              data['pir_detected'],
+        );
         _tunnelMode = data['mode']?.toString() ?? 'AUTO';
-        _tunnelSprayDuration =
-            (data['spray_duration_seconds'] as num?)?.toInt() ?? 10;
+        _tunnelSprayDuration = data['spray_duration_seconds'] != null
+            ? _parseFirebaseInt(data['spray_duration_seconds'], fallback: 10)
+            : _parseFirebaseInt(data['duration_seconds'], fallback: 10);
       } else {
         _rootTunnelSprayActive = false;
         _tunnelMotionDetected = false;
@@ -597,7 +641,7 @@ class DashboardProvider extends ChangeNotifier {
       await _dbRef.child('controls/disinfection_tunnel').update({
         'test_active': isOn,
         'spray_active': isOn,
-        'pump1_tunnel': isOn,
+        'pump2_tunnel': isOn,
         'valve2_tunnel': isOn ? 180 : 0,
       });
     } else if (systemName == 'Foot Bath') {
