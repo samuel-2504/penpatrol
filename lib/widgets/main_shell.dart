@@ -114,9 +114,10 @@ class _MainShellState extends State<MainShell> {
   Future<void> _handleTunnelMotionEvent(TunnelMotionEvent event) {
     return _recordSystemNotification(
       title: 'Disinfection Tunnel Activated',
-      shortMessage: 'Motion detected while disinfection tunnel is active.',
+      shortMessage:
+          'Motion detected while the tunnel spray ran for ${event.durationSeconds} seconds.',
       description:
-          'Motion detected on tunnel while disinfection tunnel is active (${event.mode} mode, ${event.durationSeconds}s).',
+          'Motion detected on tunnel during the disinfection spray (${event.mode} mode), which ran for ${event.durationSeconds} seconds.',
       historyCategory: 'Tunnel',
       severity: AlertSeverity.warning,
       icon: Icons.notifications_active_rounded,
@@ -128,8 +129,8 @@ class _MainShellState extends State<MainShell> {
   Future<void> _handleTunnelSprayEvent(TunnelSprayEvent event) {
     return _recordSystemNotification(
       title: 'Disinfection Tunnel Spray Active',
-      shortMessage: 'Disinfection tunnel spray is active.',
-      description: 'Disinfection tunnel spray is active.',
+      shortMessage: 'Disinfection tunnel spray ran for 10 seconds.',
+      description: 'Disinfection tunnel spray ran for 10 seconds.',
       historyCategory: 'Tunnel',
       severity: AlertSeverity.info,
       icon: Icons.water_drop_rounded,
@@ -214,16 +215,14 @@ class _MainShellState extends State<MainShell> {
   }
 
   Future<void> _handleFootBathEvent(FootBathEvent event) {
-    final description = event.isTest
-        ? 'Foot bath is active (diagnostic test).'
-        : 'Foot bath is currently active.';
+    final message = event.isTest
+        ? 'Foot bath diagnostic test ran for 10 seconds.'
+        : 'Foot bath ran for 10 seconds.';
 
     return _recordSystemNotification(
       title: 'Foot Bath Activated',
-      shortMessage: event.isTest
-          ? 'Foot bath diagnostic test is active.'
-          : 'Foot bath is currently active.',
-      description: description,
+      shortMessage: message,
+      description: message,
       historyCategory: 'Foot Bath',
       severity: AlertSeverity.info,
       icon: Icons.water_drop_rounded,
