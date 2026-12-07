@@ -378,7 +378,7 @@ class _ScheduleFormState extends State<_ScheduleForm> {
               ],
             ),
             const SizedBox(height: 8),
-            Text('Repeat & Days', style: TextStyle(color: muted)),
+            Text('Bath Days', style: TextStyle(color: muted)),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -421,7 +421,7 @@ class _ScheduleFormState extends State<_ScheduleForm> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Water Pump & Intensity Settings',
+                    'Intensity',
                     style: TextStyle(color: muted, fontWeight: FontWeight.bold),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

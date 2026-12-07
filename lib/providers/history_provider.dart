@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 import '../models/history_log.dart';
+import '../utils/schedule_format.dart';
 
 class HistoryProvider extends ChangeNotifier {
   static const List<String> _legacyDemoLogIds = [
@@ -92,19 +93,37 @@ class HistoryProvider extends ChangeNotifier {
         continue;
       }
 
+      final category = data['category']?.toString() ?? 'System';
+      if (category == 'System') continue;
+      final title = data['title']?.toString() ?? 'Log Entry';
+      final description = data['description']?.toString() ?? '';
+
       loadedLogs.add(
         HistoryLog(
           id: entry.key.toString(),
-          category: data['category']?.toString() ?? 'System',
-          title: data['title']?.toString() ?? 'Log Entry',
-          description: data['description']?.toString() ?? '',
+          category: category,
+          title: title,
+          description: title == 'Swine Bath Schedule Updated'
+              ? formatScheduleIntensity(description)
+              : description,
           timestamp: timestamp,
         ),
       );
     }
 
     loadedLogs.sort((a, b) => b.timestamp.compareTo(a.timestamp));
-    return loadedLogs;
+
+    final recentTimestamps = <String, DateTime>{};
+    return loadedLogs.where((log) {
+      final fingerprint = '${log.category}|${log.title}|${log.description}';
+      final previous = recentTimestamps[fingerprint];
+      if (previous != null &&
+          previous.difference(log.timestamp) <= const Duration(seconds: 5)) {
+        return false;
+      }
+      recentTimestamps[fingerprint] = log.timestamp;
+      return true;
+    }).toList();
   }
 
   Future<void> _removeLegacyDemoLogs() async {

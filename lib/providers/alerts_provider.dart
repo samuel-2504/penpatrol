@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 import '../models/alert.dart';
+import '../utils/schedule_format.dart';
 
 class AlertsProvider extends ChangeNotifier {
   static const List<String> _legacyDemoAlertIds = [
@@ -68,14 +69,30 @@ class AlertsProvider extends ChangeNotifier {
       try {
         final alertData = Map<String, dynamic>.from(entry.value as Map);
         alertData['id'] = entry.key.toString();
-        fetchedAlerts.add(Alert.fromJson(alertData));
+        final alert = Alert.fromJson(alertData);
+        if (alert.title == 'Swine Bath Schedule Updated') {
+          alert.subtitle = formatScheduleIntensity(alert.subtitle);
+        }
+        fetchedAlerts.add(alert);
       } on FormatException catch (e) {
         debugPrint('Skipping invalid Firebase alert ${entry.key}: $e');
       }
     }
 
     fetchedAlerts.sort((a, b) => b.timestamp.compareTo(a.timestamp));
-    return fetchedAlerts;
+
+    final recentTimestamps = <String, DateTime>{};
+    return fetchedAlerts.where((alert) {
+      final fingerprint =
+          '${alert.title}|${alert.subtitle}|${alert.severity.name}';
+      final previous = recentTimestamps[fingerprint];
+      if (previous != null &&
+          previous.difference(alert.timestamp) <= const Duration(seconds: 5)) {
+        return false;
+      }
+      recentTimestamps[fingerprint] = alert.timestamp;
+      return true;
+    }).toList();
   }
 
   Future<void> _removeLegacyDemoAlerts() async {

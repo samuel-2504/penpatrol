@@ -2,15 +2,18 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/alert.dart';
+import '../models/schedule.dart';
 import '../providers/alerts_provider.dart';
 import '../providers/dashboard_provider.dart';
 import '../providers/history_provider.dart';
+import '../providers/schedule_provider.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../screens/alerts_screen.dart';
 import '../screens/dashboard_screen.dart';
 import '../screens/swine_bath_screen.dart';
 import '../screens/history_screen.dart';
+import '../utils/schedule_format.dart';
 
 /// Hosts the 3 primary tabs (Dashboard / Swine Bath / History) behind a
 /// persistent bottom nav bar.
@@ -28,7 +31,9 @@ class _MainShellState extends State<MainShell> {
   StreamSubscription<FootBathEvent>? _footBathSub;
   StreamSubscription<ThermalAlertEvent>? _thermalAlertSub;
   StreamSubscription<HardwareStatusEvent>? _hardwareStatusSub;
+  StreamSubscription<ScheduleUpdatedEvent>? _scheduleUpdatedSub;
   Timer? _snackBarTimer;
+  final Map<String, DateTime> _recentNotificationEvents = {};
 
   static const _screens = [
     DashboardScreen(),
@@ -40,6 +45,7 @@ class _MainShellState extends State<MainShell> {
   void initState() {
     super.initState();
     final dashboardProvider = context.read<DashboardProvider>();
+    final scheduleProvider = context.read<ScheduleProvider>();
     _tunnelMotionSub =
         dashboardProvider.tunnelMotionEvents.listen(_handleTunnelMotionEvent);
     _sprayScheduleSub =
@@ -50,6 +56,32 @@ class _MainShellState extends State<MainShell> {
         dashboardProvider.thermalAlertEvents.listen(_handleThermalAlertEvent);
     _hardwareStatusSub = dashboardProvider.hardwareStatusEvents
         .listen(_handleHardwareStatusEvent);
+    _scheduleUpdatedSub =
+        scheduleProvider.scheduleUpdatedEvents.listen(_handleScheduleUpdated);
+  }
+
+  Future<void> _handleScheduleUpdated(ScheduleUpdatedEvent event) {
+    final schedule = event.schedule;
+    final days = schedule.selectedDays
+        .map((day) => Schedule.weekdayLabels[day - 1])
+        .join(', ');
+    final intensityLabel = scheduleIntensityLabel(schedule.intensity);
+    final description =
+        'Swine bath schedule "${schedule.title}" was updated to run at '
+        '${schedule.timeString} on $days for '
+        '${schedule.duration.toStringAsFixed(0)} min at '
+        '${intensityLabel.toLowerCase()} intensity.';
+
+    return _recordSystemNotification(
+      title: 'Swine Bath Schedule Updated',
+      shortMessage: '"${schedule.title}" was updated.',
+      description: description,
+      historyCategory: 'Swine Bath',
+      severity: AlertSeverity.info,
+      icon: Icons.edit_calendar_rounded,
+      accentColor: AppColors.teal,
+      timestamp: event.timestamp,
+    );
   }
 
   Future<void> _handleTunnelMotionEvent(TunnelMotionEvent event) {
@@ -162,16 +194,16 @@ class _MainShellState extends State<MainShell> {
   }
 
   Future<void> _handleThermalAlertEvent(ThermalAlertEvent event) {
-    final tempText = event.avgTemp.toStringAsFixed(1);
+    final tempText = event.highestTemp.toStringAsFixed(1);
     return _recordSystemNotification(
-      title: 'High Thermal Alert',
-      shortMessage: 'Thermal average reached $tempText°C.',
+      title: 'High Thermal Warning',
+      shortMessage: 'Thermal highest temperature reached $tempText°C.',
       description:
-          'Thermal average temperature reached $tempText°C (threshold: 40.0°C).',
+          'Thermal highest temperature reached $tempText°C (warning threshold: 40.0°C).',
       historyCategory: 'Thermal',
-      severity: AlertSeverity.critical,
-      icon: Icons.thermostat_rounded,
-      accentColor: AppColors.red,
+      severity: AlertSeverity.warning,
+      icon: Icons.warning_amber_rounded,
+      accentColor: AppColors.orange,
       timestamp: event.timestamp,
     );
   }
@@ -200,6 +232,19 @@ class _MainShellState extends State<MainShell> {
     required DateTime timestamp,
   }) async {
     if (!mounted) return;
+
+    final eventKey = '$historyCategory|$title|$description';
+    final now = DateTime.now();
+    _recentNotificationEvents.removeWhere(
+      (_, recordedAt) =>
+          now.difference(recordedAt) > const Duration(seconds: 5),
+    );
+    final previousEvent = _recentNotificationEvents[eventKey];
+    if (previousEvent != null &&
+        now.difference(previousEvent) <= const Duration(seconds: 5)) {
+      return;
+    }
+    _recentNotificationEvents[eventKey] = now;
 
     final alertsProvider = context.read<AlertsProvider>();
     final historyProvider = context.read<HistoryProvider>();
@@ -286,6 +331,7 @@ class _MainShellState extends State<MainShell> {
     _footBathSub?.cancel();
     _thermalAlertSub?.cancel();
     _hardwareStatusSub?.cancel();
+    _scheduleUpdatedSub?.cancel();
     super.dispose();
   }
 

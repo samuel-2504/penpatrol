@@ -4,6 +4,16 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 import '../models/schedule.dart';
 
+class ScheduleUpdatedEvent {
+  final Schedule schedule;
+  final DateTime timestamp;
+
+  const ScheduleUpdatedEvent({
+    required this.schedule,
+    required this.timestamp,
+  });
+}
+
 class ScheduleProvider extends ChangeNotifier {
   final DatabaseReference _dbRef = FirebaseDatabase.instanceFor(
     app: Firebase.app(),
@@ -15,10 +25,14 @@ class ScheduleProvider extends ChangeNotifier {
   List<Schedule> _schedules = [];
   bool _isLoading = false;
   String? _errorMessage;
+  final StreamController<ScheduleUpdatedEvent> _scheduleUpdatedController =
+      StreamController<ScheduleUpdatedEvent>.broadcast();
 
   List<Schedule> get schedules => List.unmodifiable(_schedules);
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+  Stream<ScheduleUpdatedEvent> get scheduleUpdatedEvents =>
+      _scheduleUpdatedController.stream;
 
   ScheduleProvider() {
     _listenToSchedules();
@@ -43,6 +57,21 @@ class ScheduleProvider extends ChangeNotifier {
           }
         });
 
+        final previousById = {
+          for (final schedule in _schedules) schedule.id: schedule,
+        };
+        for (final schedule in loaded) {
+          final previous = previousById[schedule.id];
+          if (previous != null && _hasChanged(previous, schedule)) {
+            _scheduleUpdatedController.add(
+              ScheduleUpdatedEvent(
+                schedule: schedule,
+                timestamp: DateTime.now(),
+              ),
+            );
+          }
+        }
+
         _schedules = loaded;
       } else {
         _schedules = [];
@@ -53,6 +82,22 @@ class ScheduleProvider extends ChangeNotifier {
       _errorMessage = error.toString();
       notifyListeners();
     });
+  }
+
+  bool _hasChanged(Schedule previous, Schedule current) {
+    final daysChanged =
+        previous.selectedDays.length != current.selectedDays.length ||
+            previous.selectedDays.asMap().entries.any(
+                  (entry) => entry.value != current.selectedDays[entry.key],
+                );
+
+    return previous.title != current.title ||
+        previous.timeString != current.timeString ||
+        daysChanged ||
+        previous.intensity != current.intensity ||
+        previous.duration != current.duration ||
+        previous.isEnabled != current.isEnabled ||
+        previous.isRepeat != current.isRepeat;
   }
 
   /// Fetch snapshot for Pull-to-Refresh
@@ -193,6 +238,7 @@ class ScheduleProvider extends ChangeNotifier {
   @override
   void dispose() {
     _scheduleSub?.cancel();
+    _scheduleUpdatedController.close();
     super.dispose();
   }
 }

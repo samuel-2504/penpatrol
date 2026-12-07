@@ -47,11 +47,11 @@ class FootBathEvent {
 }
 
 class ThermalAlertEvent {
-  final double avgTemp;
+  final double highestTemp;
   final DateTime timestamp;
 
   const ThermalAlertEvent({
-    required this.avgTemp,
+    required this.highestTemp,
     required this.timestamp,
   });
 }
@@ -182,6 +182,7 @@ class DashboardProvider extends ChangeNotifier {
   String? _lastOngoingScheduleId;
 
   double temperature = 0.0;
+  double? _highestTemperature;
   double humidity = 0.0;
   bool hasThermalData = false;
   List<double> thermalGrid = [];
@@ -287,11 +288,18 @@ class DashboardProvider extends ChangeNotifier {
         hasThermalData = data['avg_temp'] is num;
 
         final rawGrid = (data['grid'] ?? data['frame']) as List?;
+        List<double>? currentGrid;
         if (rawGrid != null && rawGrid.isNotEmpty) {
-          thermalGrid = rawGrid.map((e) => (e as num).toDouble()).toList();
+          currentGrid = rawGrid.map((e) => (e as num).toDouble()).toList();
+          thermalGrid = currentGrid;
         }
+        final maxTemp = data['max_temp'];
+        _highestTemperature = maxTemp is num
+            ? maxTemp.toDouble()
+            : currentGrid?.reduce((a, b) => a > b ? a : b);
       } else {
         temperature = 0;
+        _highestTemperature = null;
         humidity = 0;
         hasThermalData = false;
         thermalGrid = [];
@@ -746,12 +754,13 @@ class DashboardProvider extends ChangeNotifier {
   }
 
   void _checkThermalHighAlert() {
-    final isHighTemp = hasThermalData && temperature >= 40.0;
+    final highestTemp = _highestTemperature;
+    final isHighTemp = highestTemp != null && highestTemp >= 40.0;
     if (isHighTemp && !_wasThermalHigh) {
       _wasThermalHigh = true;
       _thermalAlertController.add(
         ThermalAlertEvent(
-          avgTemp: temperature,
+          highestTemp: highestTemp,
           timestamp: DateTime.now(),
         ),
       );

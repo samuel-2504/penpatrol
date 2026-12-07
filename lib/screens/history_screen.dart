@@ -23,7 +23,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
     'Foot Bath',
     'Tunnel',
     'Thermal',
-    'System'
   ];
 
   IconData _iconFor(String category) {
@@ -34,7 +33,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
         return Icons.water_drop_rounded;
       case 'Thermal':
         return Icons.thermostat_rounded;
-      case 'System':
       default:
         return Icons.memory_rounded;
     }
@@ -50,7 +48,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
         return AppColors.yellow;
       case 'Thermal':
         return AppColors.red;
-      case 'System':
       default:
         return AppColors.titleBarBlue;
     }
