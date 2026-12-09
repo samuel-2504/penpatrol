@@ -10,7 +10,7 @@
     "motion_detected": false,
     "spray_active": false,
     "mode": "AUTO",
-    "spray_duration_seconds": 10
+    "spray_duration_seconds": 5
   },
   "spray_schedule": {
     "auto_enabled": true

@@ -102,12 +102,6 @@ bool _parseFirebaseBool(dynamic value) {
   return false;
 }
 
-int _parseFirebaseInt(dynamic value, {int fallback = 0}) {
-  if (value is num) return value.toInt();
-  if (value is String) return int.tryParse(value.trim()) ?? fallback;
-  return fallback;
-}
-
 class DashboardProvider extends ChangeNotifier {
   final DatabaseReference _dbRef = FirebaseDatabase.instanceFor(
     app: Firebase.app(),
@@ -386,9 +380,7 @@ class DashboardProvider extends ChangeNotifier {
               data['pir_detected'],
         );
         _tunnelMode = data['mode']?.toString() ?? 'AUTO';
-        _tunnelSprayDuration = data['spray_duration_seconds'] != null
-            ? _parseFirebaseInt(data['spray_duration_seconds'], fallback: 5)
-            : _parseFirebaseInt(data['duration_seconds'], fallback: 5);
+        _tunnelSprayDuration = 5;
       } else {
         _rootTunnelSprayActive = false;
         _tunnelMotionDetected = false;

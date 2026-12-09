@@ -70,6 +70,12 @@ class AlertsProvider extends ChangeNotifier {
         final alertData = Map<String, dynamic>.from(entry.value as Map);
         alertData['id'] = entry.key.toString();
         final alert = Alert.fromJson(alertData);
+        if (alert.title.contains('Disinfection Tunnel')) {
+          alert.subtitle = alert.subtitle.replaceAll(
+            RegExp(r'\b10 seconds\b', caseSensitive: false),
+            '5 seconds',
+          );
+        }
         if (alert.title == 'Swine Bath Schedule Updated') {
           alert.subtitle = formatScheduleIntensity(alert.subtitle);
         }

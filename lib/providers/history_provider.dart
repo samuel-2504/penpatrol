@@ -96,7 +96,13 @@ class HistoryProvider extends ChangeNotifier {
       final category = data['category']?.toString() ?? 'System';
       if (category == 'System') continue;
       final title = data['title']?.toString() ?? 'Log Entry';
-      final description = data['description']?.toString() ?? '';
+      var description = data['description']?.toString() ?? '';
+      if (category == 'Tunnel') {
+        description = description.replaceAll(
+          RegExp(r'\b10 seconds\b', caseSensitive: false),
+          '5 seconds',
+        );
+      }
 
       loadedLogs.add(
         HistoryLog(
