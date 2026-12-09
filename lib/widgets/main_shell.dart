@@ -129,8 +129,10 @@ class _MainShellState extends State<MainShell> {
   Future<void> _handleTunnelSprayEvent(TunnelSprayEvent event) {
     return _recordSystemNotification(
       title: 'Disinfection Tunnel Spray Active',
-      shortMessage: 'Disinfection tunnel spray ran for 10 seconds.',
-      description: 'Disinfection tunnel spray ran for 10 seconds.',
+      shortMessage:
+          'Disinfection tunnel spray ran for ${event.durationSeconds} seconds.',
+      description:
+          'Disinfection tunnel spray ran for ${event.durationSeconds} seconds.',
       historyCategory: 'Tunnel',
       severity: AlertSeverity.info,
       icon: Icons.water_drop_rounded,

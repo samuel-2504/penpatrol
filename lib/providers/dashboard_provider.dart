@@ -17,9 +17,13 @@ class TunnelMotionEvent {
 }
 
 class TunnelSprayEvent {
+  final int durationSeconds;
   final DateTime timestamp;
 
-  const TunnelSprayEvent({required this.timestamp});
+  const TunnelSprayEvent({
+    required this.durationSeconds,
+    required this.timestamp,
+  });
 }
 
 enum SwineBathPhase { scheduled, ongoing, finished }
@@ -199,7 +203,7 @@ class DashboardProvider extends ChangeNotifier {
   bool _tunnelMotionDetected = false;
   bool _wasTunnelMotionActive = false;
   String _tunnelMode = 'AUTO';
-  int _tunnelSprayDuration = 10;
+  int _tunnelSprayDuration = 5;
   bool _rootSprayScheduleActive = false;
   bool _isSwineBathTest = false;
   bool _swineBathJustFinished = false;
@@ -383,8 +387,8 @@ class DashboardProvider extends ChangeNotifier {
         );
         _tunnelMode = data['mode']?.toString() ?? 'AUTO';
         _tunnelSprayDuration = data['spray_duration_seconds'] != null
-            ? _parseFirebaseInt(data['spray_duration_seconds'], fallback: 10)
-            : _parseFirebaseInt(data['duration_seconds'], fallback: 10);
+            ? _parseFirebaseInt(data['spray_duration_seconds'], fallback: 5)
+            : _parseFirebaseInt(data['duration_seconds'], fallback: 5);
       } else {
         _rootTunnelSprayActive = false;
         _tunnelMotionDetected = false;
@@ -685,7 +689,10 @@ class DashboardProvider extends ChangeNotifier {
 
     if (tunnelOn && !wasTunnelOn) {
       _tunnelSprayController.add(
-        TunnelSprayEvent(timestamp: DateTime.now()),
+        TunnelSprayEvent(
+          durationSeconds: _tunnelSprayDuration,
+          timestamp: DateTime.now(),
+        ),
       );
     }
 
